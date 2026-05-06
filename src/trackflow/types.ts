@@ -1,45 +1,59 @@
 export type Status = "not-started" | "in-progress" | "at-risk" | "complete";
 
 export interface Task {
-  id: number;
+  id: string;
+  module_id: string;
   text: string;
   done: boolean;
+  position: number;
+  created_at: string;
 }
 
 export interface Module {
-  id: number;
+  id: string;
+  project_id: string;
   name: string;
-  assignee: string;
   status: Status;
+  manual_progress: number | null;
+  position: number;
+  created_at: string;
   tasks: Task[];
-  _manualProgress?: number;
+  assignee_ids: string[]; // user ids assigned
 }
 
-export interface Member {
-  id: number;
+export interface Project {
+  id: string;
   name: string;
+  owner_id: string;
+  created_at: string;
+}
+
+export interface Profile {
+  id: string;
+  email: string | null;
+  display_name: string | null;
+}
+
+export interface ProjectMember {
+  id: string;
+  project_id: string;
+  user_id: string;
   role: string;
+  profile?: Profile;
 }
 
 export type UpdateType = "task" | "progress" | "note";
 
 export interface LogEntry {
-  id: number;
-  date: string;
-  modName: string;
-  member: string;
-  type: UpdateType | string;
+  id: string;
+  project_id: string;
+  module_id: string | null;
+  user_id: string;
+  type: string;
   progress: number | null;
   note: string;
-}
-
-export interface State {
-  projectName: string;
-  members: Member[];
-  modules: Module[];
-  log: LogEntry[];
-  nextModId: number;
-  nextMemId: number;
-  nextTaskId: number;
-  nextLogId: number;
+  created_at: string;
+  // joined display fields
+  modName?: string;
+  memberName?: string;
 }

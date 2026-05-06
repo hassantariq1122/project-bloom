@@ -1,4 +1,4 @@
-import { Check } from "lucide-react";
+import { Lock } from "lucide-react";
 import { Avatar } from "../components/Avatar";
 import { ProgressBar } from "../components/ProgressBar";
 import { StatusPill } from "../components/StatusPill";
@@ -6,19 +6,18 @@ import { moduleColor, moduleProgress, progressColor, todayLabel, useTrack } from
 import type { PageKey } from "../components/Sidebar";
 
 export function DashboardPage({ onNavigate }: { onNavigate: (p: PageKey) => void }) {
-  const { state, toggleTask } = useTrack();
-  const mods = state.modules;
-  const total = mods.length;
-  const avg = total ? Math.round(mods.reduce((s, m) => s + moduleProgress(m), 0) / total) : 0;
-  const complete = mods.filter((m) => moduleProgress(m) === 100).length;
-  const totalT = mods.reduce((s, m) => s + m.tasks.length, 0);
-  const doneT = mods.reduce((s, m) => s + m.tasks.filter((t) => t.done).length, 0);
+  const { modules, members, currentProject, canEditModule } = useTrack();
+  const total = modules.length;
+  const avg = total ? Math.round(modules.reduce((s, m) => s + moduleProgress(m), 0) / total) : 0;
+  const complete = modules.filter((m) => moduleProgress(m) === 100).length;
+  const totalT = modules.reduce((s, m) => s + m.tasks.length, 0);
+  const doneT = modules.reduce((s, m) => s + m.tasks.filter((t) => t.done).length, 0);
 
   const kpis = [
     { label: "Overall Progress", value: `${avg}%`, sub: `across ${total} modules`, color: "hsl(var(--primary))" },
     { label: "Tasks Done", value: `${doneT}`, sub: `of ${totalT} total tasks`, color: "hsl(var(--success))" },
     { label: "Modules Complete", value: `${complete}`, sub: `of ${total} modules`, color: "hsl(var(--warning))" },
-    { label: "Team Members", value: `${state.members.length}`, sub: "active", color: "hsl(var(--purple))" },
+    { label: "Team Members", value: `${members.length}`, sub: "in this project", color: "hsl(var(--purple))" },
   ];
 
   return (
@@ -38,7 +37,7 @@ export function DashboardPage({ onNavigate }: { onNavigate: (p: PageKey) => void
         <div className="flex items-center justify-between mb-3.5">
           <div>
             <div className="text-sm font-semibold">Overall Project Progress</div>
-            <div className="text-xs text-muted-foreground mt-0.5">{state.projectName} · Updated {todayLabel()}</div>
+            <div className="text-xs text-muted-foreground mt-0.5">{currentProject?.name ?? "—"} · Updated {todayLabel()}</div>
           </div>
           <div className="text-3xl font-semibold tracking-tight text-primary font-mono-tabular">{avg}%</div>
         </div>
@@ -54,29 +53,30 @@ export function DashboardPage({ onNavigate }: { onNavigate: (p: PageKey) => void
           Modules <span className="text-[11px] px-2 py-0.5 rounded-full bg-surface-3 text-muted-foreground font-mono-tabular">{total}</span>
         </div>
         <button onClick={() => onNavigate("modules")} className="text-xs px-3 py-1.5 rounded-lg bg-surface-2 border border-border-strong hover:bg-surface-3 transition-colors">
-          Manage tasks →
+          Open modules →
         </button>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
-        {mods.map((m, i) => {
+        {modules.map((m, i) => {
           const p = moduleProgress(m);
           const col = moduleColor(i);
           const done = m.tasks.filter((t) => t.done).length;
           const totalTasks = m.tasks.length;
+          const editable = canEditModule(m);
           return (
             <div key={m.id} className="bg-surface border border-border rounded-xl overflow-hidden hover:border-border-strong transition-colors">
-              <div className="px-4.5 pt-4 pb-3 px-[18px] border-b border-border flex items-start justify-between gap-2">
-                <div>
+              <div className="px-[18px] pt-4 pb-3 border-b border-border flex items-start justify-between gap-2">
+                <div className="min-w-0">
                   <div className="flex items-center gap-2 mb-1">
                     <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: col }} />
-                    <div className="font-semibold text-[13px]">{m.name}</div>
+                    <div className="font-semibold text-[13px] truncate">{m.name}</div>
+                    {!editable && <Lock className="w-3 h-3 text-muted-foreground-2 shrink-0" />}
                   </div>
                   <div className="text-[11px] text-muted-foreground-2 mt-0.5 flex items-center gap-1.5 flex-wrap">
-                    <Avatar name={m.assignee} size={16} />
-                    <span>{m.assignee}</span>
-                    <span>·</span>
                     <StatusPill status={m.status} size="sm" />
+                    <span>·</span>
+                    <span>{m.assignee_ids.length} assignee{m.assignee_ids.length !== 1 ? "s" : ""}</span>
                   </div>
                 </div>
                 <div className="text-2xl font-semibold tracking-tight font-mono-tabular shrink-0" style={{ color: progressColor(p) }}>{p}%</div>
@@ -89,31 +89,22 @@ export function DashboardPage({ onNavigate }: { onNavigate: (p: PageKey) => void
                   <span>Tasks</span>
                   <span className="font-mono-tabular">{done} / {totalTasks} done</span>
                 </div>
-                <div className="space-y-1 max-h-[140px] overflow-y-auto scrollbar-thin">
-                  {m.tasks.slice(0, 5).map((t) => (
-                    <div key={t.id} className={`flex items-center gap-2 px-2 py-1.5 rounded-md bg-surface-2 ${t.done ? "opacity-50" : ""}`}>
-                      <button
-                        onClick={() => toggleTask(m.id, t.id)}
-                        className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors ${t.done ? "bg-success border-success text-white" : "border-border-strong"}`}
-                      >
-                        {t.done && <Check className="w-2.5 h-2.5" />}
-                      </button>
-                      <span className={`text-xs flex-1 ${t.done ? "line-through text-muted-foreground-2" : ""}`}>{t.text}</span>
-                    </div>
-                  ))}
-                  {totalTasks === 0 && <div className="text-xs text-muted-foreground-2 px-2 py-1">No tasks yet.</div>}
-                  {totalTasks > 5 && <div className="text-[11px] text-muted-foreground-2 px-2 py-1">+{totalTasks - 5} more…</div>}
+                <div className="flex flex-wrap gap-1">
+                  {m.assignee_ids.length === 0 && <span className="text-[11px] text-muted-foreground-2">No one assigned</span>}
+                  {m.assignee_ids.slice(0, 5).map((uid) => {
+                    const mem = members.find((mm) => mm.user_id === uid);
+                    return <Avatar key={uid} name={mem?.profile?.display_name || mem?.profile?.email || "?"} size={20} />;
+                  })}
                 </div>
-              </div>
-              <div className="px-[18px] py-2.5 border-t border-border flex items-center justify-between">
-                <span className="text-[11px] text-muted-foreground-2">{done}/{totalTasks} tasks done</span>
-                <button onClick={() => onNavigate("update")} className="text-xs px-2.5 py-1 rounded-md bg-surface-2 border border-border-strong hover:bg-surface-3 transition-colors">
-                  Log update →
-                </button>
               </div>
             </div>
           );
         })}
+        {modules.length === 0 && (
+          <div className="col-span-full bg-surface border border-dashed border-border rounded-xl p-10 text-center text-muted-foreground text-sm">
+            No modules visible. {currentProject ? "Ask an admin to create or assign you to one." : "Select a project."}
+          </div>
+        )}
       </div>
     </div>
   );
