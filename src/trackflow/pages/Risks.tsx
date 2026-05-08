@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Plus, Trash2, AlertTriangle, AlertOctagon, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { useTrack } from "../store";
@@ -123,14 +123,8 @@ function RiskModal({ open, onClose, existing, modules, members, onSave }: {
   const [moduleId, setModuleId] = useState<string>("");
   const [ownerId, setOwnerId] = useState<string>("");
 
-  // reset on open
-  useState(() => 0);
-  if (open) {
-    // eslint-disable-next-line react-hooks/rules-of-hooks
-  }
-
-  // simple sync
-  const init = () => {
+  useEffect(() => {
+    if (!open) return;
     setKind((existing?.kind as RiskKind) ?? "risk");
     setTitle(existing?.title ?? "");
     setDescription(existing?.description ?? "");
@@ -139,18 +133,9 @@ function RiskModal({ open, onClose, existing, modules, members, onSave }: {
     setStatus((existing?.status as RiskStatus) ?? "open");
     setModuleId(existing?.module_id ?? "");
     setOwnerId(existing?.owner_id ?? "");
-  };
+  }, [open, existing]);
 
-  // run when opening or switching record
-  // (small effect via key prop trick handled by parent unmount on open=false)
-  if (open && (kindRef.current !== existing?.id)) {
-    init();
-    kindRef.current = existing?.id ?? "__new__";
-  }
-  if (!open) {
-    kindRef.current = null;
-    return null;
-  }
+  if (!open) return null;
 
   const submit = () => {
     if (!title.trim()) { toast.error("Title required"); return; }
@@ -237,6 +222,3 @@ function RiskModal({ open, onClose, existing, modules, members, onSave }: {
     </div>
   );
 }
-
-// module-scoped ref to control init without useEffect deps complications
-const kindRef: { current: string | null } = { current: null };
