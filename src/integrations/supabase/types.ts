@@ -203,6 +203,54 @@ export type Database = {
         }
         Relationships: []
       }
+      risks_issues: {
+        Row: {
+          created_at: string
+          created_by: string
+          description: string
+          id: string
+          impact: string
+          kind: string
+          likelihood: string
+          module_id: string | null
+          owner_id: string | null
+          project_id: string
+          status: string
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          description?: string
+          id?: string
+          impact?: string
+          kind?: string
+          likelihood?: string
+          module_id?: string | null
+          owner_id?: string | null
+          project_id: string
+          status?: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          description?: string
+          id?: string
+          impact?: string
+          kind?: string
+          likelihood?: string
+          module_id?: string | null
+          owner_id?: string | null
+          project_id?: string
+          status?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       tasks: {
         Row: {
           created_at: string
