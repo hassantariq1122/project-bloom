@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import type { Session, User } from "@supabase/supabase-js";
-import type { LogEntry, Module, Profile, Project, ProjectMember, Status, Task } from "./types";
+import type { LogEntry, Module, Profile, Project, ProjectMember, RiskIssue, Status, Task } from "./types";
 
 // ---------- helpers exported for components ----------
 export function todayLabel(d = new Date()) {
@@ -65,6 +65,7 @@ interface Ctx {
   modules: Module[];        // visible modules of current project
   log: LogEntry[];          // log of current project
   allProfiles: Profile[];   // for inviting (admin/owner)
+  risks: RiskIssue[];       // risks & issues of current project
 
   refresh: () => Promise<void>;
 
@@ -93,6 +94,11 @@ interface Ctx {
   addLog: (e: { module_id: string | null; type: string; progress: number | null; note: string }) => Promise<void>;
   deleteLog: (id: string) => Promise<void>;
 
+  // risks & issues
+  addRisk: (r: { kind: RiskIssue["kind"]; title: string; description: string; impact: RiskIssue["impact"]; likelihood: RiskIssue["likelihood"]; module_id: string | null; owner_id: string | null }) => Promise<void>;
+  updateRisk: (id: string, patch: Partial<Pick<RiskIssue, "kind" | "title" | "description" | "impact" | "likelihood" | "status" | "module_id" | "owner_id">>) => Promise<void>;
+  deleteRisk: (id: string) => Promise<void>;
+
   // permissions
   canEditModule: (m: Module) => boolean;
 }
@@ -117,6 +123,7 @@ export function TrackProvider({ children }: { children: ReactNode }) {
   const [modules, setModules] = useState<Module[]>([]);
   const [log, setLog] = useState<LogEntry[]>([]);
   const [allProfiles, setAllProfiles] = useState<Profile[]>([]);
+  const [risks, setRisks] = useState<RiskIssue[]>([]);
 
   const setCurrentProjectId = useCallback((id: string | null) => {
     _setCurrentProjectId(id);
@@ -165,16 +172,21 @@ export function TrackProvider({ children }: { children: ReactNode }) {
 
   // --- Load project data when currentProject changes ---
   const loadProjectData = useCallback(async (projectId: string) => {
-    const [{ data: pmRows }, { data: modRows }, { data: assigneeRows }, { data: taskRows }, { data: logRows }] = await Promise.all([
+    const [{ data: pmRows }, { data: modRows }, { data: assigneeRows }, { data: taskRows }, { data: logRows }, { data: riskRows }] = await Promise.all([
       supabase.from("project_members").select("*").eq("project_id", projectId),
       supabase.from("modules").select("*").eq("project_id", projectId).order("position", { ascending: true }).order("created_at", { ascending: true }),
       supabase.from("module_assignees").select("*"),
       supabase.from("tasks").select("*").order("position", { ascending: true }).order("created_at", { ascending: true }),
       supabase.from("log_entries").select("*").eq("project_id", projectId).order("created_at", { ascending: false }).limit(500),
+      supabase.from("risks_issues").select("*").eq("project_id", projectId).order("created_at", { ascending: false }),
     ]);
 
     const memberUserIds = (pmRows ?? []).map((r) => r.user_id);
-    const profileIds = Array.from(new Set([...memberUserIds, ...((logRows ?? []).map((l) => l.user_id))]));
+    const profileIds = Array.from(new Set([
+      ...memberUserIds,
+      ...((logRows ?? []).map((l) => l.user_id)),
+      ...((riskRows ?? []).flatMap((r) => [r.created_by, r.owner_id].filter(Boolean) as string[])),
+    ]));
     let profileMap = new Map<string, Profile>();
     if (profileIds.length) {
       const { data: profs } = await supabase.from("profiles").select("*").in("id", profileIds);
@@ -215,14 +227,22 @@ export function TrackProvider({ children }: { children: ReactNode }) {
       memberName: profileMap.get(l.user_id)?.display_name ?? profileMap.get(l.user_id)?.email ?? "—",
     }));
 
+    const enrichedRisks: RiskIssue[] = (riskRows ?? []).map((r) => ({
+      ...(r as RiskIssue),
+      modName: r.module_id ? (modNameMap.get(r.module_id) ?? "—") : "—",
+      ownerName: r.owner_id ? (profileMap.get(r.owner_id)?.display_name ?? profileMap.get(r.owner_id)?.email ?? "—") : "—",
+      creatorName: profileMap.get(r.created_by)?.display_name ?? profileMap.get(r.created_by)?.email ?? "—",
+    }));
+
     setMembers(enrichedMembers);
     setModules(enrichedModules);
     setLog(enrichedLog);
+    setRisks(enrichedRisks);
   }, []);
 
   useEffect(() => {
     if (user && currentProjectId) loadProjectData(currentProjectId);
-    else { setMembers([]); setModules([]); setLog([]); }
+    else { setMembers([]); setModules([]); setLog([]); setRisks([]); }
   }, [user, currentProjectId, loadProjectData]);
 
   // load all profiles when admin/owner viewing (for invite picker)
@@ -372,15 +392,46 @@ export function TrackProvider({ children }: { children: ReactNode }) {
     setLog((l) => l.filter((e) => e.id !== id));
   }, []);
 
+  // ---- Risks & Issues ops ----
+  const addRisk: Ctx["addRisk"] = useCallback(async (r) => {
+    if (!user || !currentProjectId) return;
+    const { error } = await supabase.from("risks_issues").insert({
+      project_id: currentProjectId,
+      created_by: user.id,
+      kind: r.kind,
+      title: r.title,
+      description: r.description,
+      impact: r.impact,
+      likelihood: r.likelihood,
+      module_id: r.module_id,
+      owner_id: r.owner_id,
+    });
+    if (error) throw error;
+    await loadProjectData(currentProjectId);
+  }, [user, currentProjectId, loadProjectData]);
+
+  const updateRisk: Ctx["updateRisk"] = useCallback(async (id, patch) => {
+    const { error } = await supabase.from("risks_issues").update(patch).eq("id", id);
+    if (error) throw error;
+    if (currentProjectId) await loadProjectData(currentProjectId);
+  }, [currentProjectId, loadProjectData]);
+
+  const deleteRisk = useCallback(async (id: string) => {
+    const { error } = await supabase.from("risks_issues").delete().eq("id", id);
+    if (error) throw error;
+    setRisks((rs) => rs.filter((r) => r.id !== id));
+  }, []);
+
   const value: Ctx = {
     loading, session, user, profile, isAdmin, signOut,
     projects, currentProjectId, setCurrentProjectId, currentProject, isProjectOwner, canManageProject,
-    members, modules, log, allProfiles, refresh,
+    members, modules, log, allProfiles, risks, refresh,
     createProject, renameProject, deleteProject,
     addMemberByEmail, removeMember,
     addModule, updateModule, setModuleAssignees, deleteModule, cycleStatus,
     addTask, toggleTask, deleteTask,
     addLog, deleteLog,
+    addRisk, updateRisk, deleteRisk,
     canEditModule,
   };
 
