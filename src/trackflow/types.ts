@@ -57,3 +57,28 @@ export interface LogEntry {
   modName?: string;
   memberName?: string;
 }
+
+export type RiskKind = "risk" | "issue";
+export type RiskImpact = "low" | "medium" | "high" | "critical";
+export type RiskLikelihood = "low" | "medium" | "high";
+export type RiskStatus = "open" | "mitigated" | "resolved" | "closed";
+
+export interface RiskIssue {
+  id: string;
+  project_id: string;
+  module_id: string | null;
+  kind: RiskKind;
+  title: string;
+  description: string;
+  impact: RiskImpact;
+  likelihood: RiskLikelihood;
+  status: RiskStatus;
+  owner_id: string | null;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+  // joined
+  modName?: string;
+  ownerName?: string;
+  creatorName?: string;
+}

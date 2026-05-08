@@ -1,10 +1,11 @@
-import { LayoutDashboard, PencilLine, ListChecks, Users, ScrollText } from "lucide-react";
+import { LayoutDashboard, PencilLine, ListChecks, Users, ScrollText, AlertTriangle } from "lucide-react";
 import type { PageKey } from "./Sidebar";
 
 const NAV: { key: PageKey; label: string; icon: typeof LayoutDashboard }[] = [
   { key: "dashboard", label: "Home", icon: LayoutDashboard },
   { key: "update", label: "Update", icon: PencilLine },
   { key: "modules", label: "Modules", icon: ListChecks },
+  { key: "risks", label: "Risks", icon: AlertTriangle },
   { key: "team", label: "Team", icon: Users },
   { key: "log", label: "Log", icon: ScrollText },
 ];

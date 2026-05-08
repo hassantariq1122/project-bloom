@@ -1,13 +1,14 @@
 import { useState } from "react";
-import { LayoutDashboard, PencilLine, ListChecks, Users, ScrollText, ChevronDown, LogOut, Plus, FolderKanban } from "lucide-react";
+import { LayoutDashboard, PencilLine, ListChecks, Users, ScrollText, ChevronDown, LogOut, Plus, FolderKanban, AlertTriangle } from "lucide-react";
 import { useTrack } from "../store";
 
-export type PageKey = "dashboard" | "update" | "modules" | "team" | "log";
+export type PageKey = "dashboard" | "update" | "modules" | "team" | "log" | "risks";
 
 const NAV: { key: PageKey; label: string; icon: typeof LayoutDashboard }[] = [
   { key: "dashboard", label: "Dashboard", icon: LayoutDashboard },
   { key: "update", label: "Daily Update", icon: PencilLine },
   { key: "modules", label: "Modules & Tasks", icon: ListChecks },
+  { key: "risks", label: "Risks & Issues", icon: AlertTriangle },
   { key: "team", label: "Team", icon: Users },
   { key: "log", label: "Activity Log", icon: ScrollText },
 ];
