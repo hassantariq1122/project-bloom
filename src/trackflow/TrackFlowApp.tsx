@@ -8,11 +8,12 @@ import { UpdatePage } from "./pages/Update";
 import { ModulesPage } from "./pages/Modules";
 import { TeamPage } from "./pages/Team";
 import { LogList } from "./pages/Log";
+import { RisksPage } from "./pages/Risks";
 import { AddModuleModal, CreateProjectModal, InviteMemberModal } from "./components/Modals";
 import { moduleProgress, statusLabel, todayISO, todayLabel, useTrack } from "./store";
 
 const TITLES: Record<PageKey, string> = {
-  dashboard: "Dashboard", update: "Daily Update", modules: "Modules & Tasks", team: "Team", log: "Activity Log",
+  dashboard: "Dashboard", update: "Daily Update", modules: "Modules & Tasks", risks: "Risks & Issues", team: "Team", log: "Activity Log",
 };
 
 export default function TrackFlowApp() {
@@ -68,6 +69,7 @@ export default function TrackFlowApp() {
               {page === "dashboard" && <DashboardPage onNavigate={setPage} />}
               {page === "update" && <UpdatePage />}
               {page === "modules" && <ModulesPage onAddModule={() => setAddModOpen(true)} />}
+              {page === "risks" && <RisksPage />}
               {page === "team" && <TeamPage onAddMember={() => setAddMemOpen(true)} />}
               {page === "log" && <LogList />}
             </>
