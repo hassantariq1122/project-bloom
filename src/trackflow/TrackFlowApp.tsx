@@ -9,11 +9,18 @@ import { ModulesPage } from "./pages/Modules";
 import { TeamPage } from "./pages/Team";
 import { LogList } from "./pages/Log";
 import { RisksPage } from "./pages/Risks";
+import { MyTasksPage } from "./pages/MyTasks";
 import { AddModuleModal, CreateProjectModal, InviteMemberModal } from "./components/Modals";
 import { moduleProgress, statusLabel, todayISO, todayLabel, useTrack } from "./store";
 
 const TITLES: Record<PageKey, string> = {
-  dashboard: "Dashboard", update: "Daily Update", modules: "Modules & Tasks", risks: "Risks & Issues", team: "Team", log: "Activity Log",
+  dashboard: "Dashboard",
+  update: "Daily Update",
+  modules: "Modules & Tasks",
+  risks: "Risks & Issues",
+  team: "Team",
+  log: "Activity Log",
+  mytasks: "My Tasks",
 };
 
 export default function TrackFlowApp() {
@@ -51,22 +58,55 @@ export default function TrackFlowApp() {
         <header className="sticky top-0 z-10 bg-surface border-b border-border px-4 md:px-8 py-4 flex items-center justify-between gap-3">
           <div className="min-w-0">
             <h1 className="text-base md:text-lg font-semibold tracking-tight truncate">{TITLES[page]}</h1>
-            <p className="text-[11px] md:text-xs text-muted-foreground font-mono-tabular mt-0.5">{currentProject?.name ?? "No project"} · {todayLabel()}</p>
+            <p className="text-[11px] md:text-xs text-muted-foreground font-mono-tabular mt-0.5">
+              {currentProject?.name ?? "No project"} · {todayLabel()}
+            </p>
           </div>
           <div className="flex gap-2 shrink-0">
-            {isAdmin && <button onClick={() => setCreateProjOpen(true)} className="hidden sm:inline-flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg bg-surface-2 border border-border-strong hover:bg-surface-3 transition-colors">+ Project</button>}
-            <button onClick={exportCSV} className="hidden sm:inline-flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg bg-surface-2 border border-border-strong hover:bg-surface-3 transition-colors"><Download className="w-3.5 h-3.5" /> Export</button>
-            <button onClick={() => setPage("update")} className="inline-flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg bg-primary text-primary-foreground hover:bg-primary-2 transition-colors"><PencilLine className="w-3.5 h-3.5" /> Log Update</button>
+            {canManageProject && (
+              <button
+                onClick={() => setCreateProjOpen(true)}
+                className="hidden sm:inline-flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg bg-surface-2 border border-border-strong hover:bg-surface-3 transition-colors"
+              >
+                + Project
+              </button>
+            )}
+            <button
+              onClick={exportCSV}
+              className="hidden sm:inline-flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg bg-surface-2 border border-border-strong hover:bg-surface-3 transition-colors"
+            >
+              <Download className="w-3.5 h-3.5" /> Export
+            </button>
+            <button
+              onClick={() => setPage("update")}
+              className="inline-flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg bg-primary text-primary-foreground hover:bg-primary-2 transition-colors"
+            >
+              <PencilLine className="w-3.5 h-3.5" /> Log Update
+            </button>
           </div>
         </header>
+
         <div className="px-4 md:px-8 py-6">
           {!currentProject ? (
             <div className="bg-surface border border-dashed border-border rounded-xl p-12 text-center text-muted-foreground text-sm">
-              {isAdmin ? (<><div className="mb-3">No project yet. Create your first one.</div><button onClick={() => setCreateProjOpen(true)} className="text-xs px-4 py-2 rounded-lg bg-primary text-primary-foreground hover:bg-primary-2 transition-colors">Create Project</button></>) : ("No projects assigned to you yet. Ask an admin to add you.")}
+              {canManageProject ? (
+                <>
+                  <div className="mb-3">No project yet. Create your first one.</div>
+                  <button
+                    onClick={() => setCreateProjOpen(true)}
+                    className="text-xs px-4 py-2 rounded-lg bg-primary text-primary-foreground hover:bg-primary-2 transition-colors"
+                  >
+                    Create Project
+                  </button>
+                </>
+              ) : (
+                "No projects assigned to you yet. Ask an admin to add you."
+              )}
             </div>
           ) : (
             <>
               {page === "dashboard" && <DashboardPage onNavigate={setPage} />}
+              {page === "mytasks" && <MyTasksPage />}
               {page === "update" && <UpdatePage />}
               {page === "modules" && <ModulesPage onAddModule={() => setAddModOpen(true)} />}
               {page === "risks" && <RisksPage />}
@@ -76,6 +116,7 @@ export default function TrackFlowApp() {
           )}
         </div>
       </main>
+
       <MobileNav active={page} onNavigate={setPage} />
       <CreateProjectModal open={createProjOpen} onClose={() => setCreateProjOpen(false)} />
       {canManageProject && <AddModuleModal open={addModOpen} onClose={() => setAddModOpen(false)} />}

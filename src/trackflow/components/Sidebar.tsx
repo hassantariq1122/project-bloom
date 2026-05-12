@@ -1,11 +1,13 @@
 import { useState } from "react";
-import { LayoutDashboard, PencilLine, ListChecks, Users, ScrollText, ChevronDown, LogOut, Plus, FolderKanban, AlertTriangle } from "lucide-react";
+import { LayoutDashboard, PencilLine, ListChecks, Users, ScrollText, ChevronDown, LogOut, Plus, FolderKanban, AlertTriangle, Trash2, ClipboardList } from "lucide-react";
+import { toast } from "sonner";
 import { useTrack } from "../store";
 
-export type PageKey = "dashboard" | "update" | "modules" | "team" | "log" | "risks";
+export type PageKey = "dashboard" | "update" | "modules" | "risks" | "team" | "log" | "mytasks";
 
 const NAV: { key: PageKey; label: string; icon: typeof LayoutDashboard }[] = [
   { key: "dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { key: "mytasks", label: "My Tasks", icon: ClipboardList },
   { key: "update", label: "Daily Update", icon: PencilLine },
   { key: "modules", label: "Modules & Tasks", icon: ListChecks },
   { key: "risks", label: "Risks & Issues", icon: AlertTriangle },
@@ -20,8 +22,20 @@ interface Props {
 }
 
 export function Sidebar({ active, onNavigate, onCreateProject }: Props) {
-  const { projects, currentProject, setCurrentProjectId, profile, isAdmin, signOut } = useTrack();
+  const { projects, currentProject, setCurrentProjectId, profile, isAdmin, canManageProject, deleteProject, signOut } = useTrack();
   const [open, setOpen] = useState(false);
+
+  const handleDeleteProject = async (e: React.MouseEvent, id: string, name: string) => {
+    e.stopPropagation();
+    if (!confirm(`Delete project "${name}"? This will permanently remove all modules, tasks, and logs.`)) return;
+    try {
+      await deleteProject(id);
+      toast.success("Project deleted");
+    } catch (err: any) {
+      toast.error(err.message ?? "Failed to delete project");
+    }
+    setOpen(false);
+  };
 
   return (
     <aside className="hidden md:flex w-60 shrink-0 fixed inset-y-0 left-0 bg-surface border-r border-border flex-col py-7 z-20">
@@ -52,18 +66,28 @@ export function Sidebar({ active, onNavigate, onCreateProject }: Props) {
             <div className="absolute left-0 right-0 mt-1 bg-surface-2 border border-border-strong rounded-lg shadow-lg z-30 max-h-72 overflow-y-auto">
               {projects.length === 0 && <div className="px-3 py-2 text-[11px] text-muted-foreground-2">No projects yet</div>}
               {projects.map((p) => (
-                <button
-                  key={p.id}
-                  onClick={() => { setCurrentProjectId(p.id); setOpen(false); }}
-                  className={`w-full text-left px-3 py-2 text-[12px] hover:bg-surface-3 ${p.id === currentProject?.id ? "text-primary" : ""}`}
-                >
-                  {p.name}
-                </button>
+                <div key={p.id} className={`group flex items-center hover:bg-surface-3 ${p.id === currentProject?.id ? "bg-primary/5" : ""}`}>
+                  <button
+                    onClick={() => { setCurrentProjectId(p.id); setOpen(false); }}
+                    className={`flex-1 text-left px-3 py-2 text-[12px] ${p.id === currentProject?.id ? "text-primary font-medium" : ""}`}
+                  >
+                    {p.name}
+                  </button>
+                  {canManageProject && (
+                    <button
+                      onClick={(e) => handleDeleteProject(e, p.id, p.name)}
+                      className="w-6 h-6 mr-1.5 rounded flex items-center justify-center text-muted-foreground-2 opacity-0 group-hover:opacity-100 hover:text-danger hover:bg-danger/10 transition-all"
+                      title="Delete project"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
               ))}
-              {isAdmin && (
+              {canManageProject && (
                 <button
                   onClick={() => { setOpen(false); onCreateProject(); }}
-                  className="w-full text-left px-3 py-2 text-[12px] text-primary border-t border-border flex items-center gap-1.5"
+                  className="w-full text-left px-3 py-2 text-[12px] text-primary border-t border-border flex items-center gap-1.5 hover:bg-surface-3"
                 >
                   <Plus className="w-3 h-3" /> New project
                 </button>

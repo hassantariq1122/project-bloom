@@ -1,18 +1,17 @@
-import { LayoutDashboard, PencilLine, ListChecks, Users, ScrollText, AlertTriangle } from "lucide-react";
+import { LayoutDashboard, PencilLine, ListChecks, Users, ClipboardList } from "lucide-react";
 import type { PageKey } from "./Sidebar";
 
-const NAV: { key: PageKey; label: string; icon: typeof LayoutDashboard }[] = [
-  { key: "dashboard", label: "Home", icon: LayoutDashboard },
-  { key: "update", label: "Update", icon: PencilLine },
-  { key: "modules", label: "Modules", icon: ListChecks },
-  { key: "risks", label: "Risks", icon: AlertTriangle },
-  { key: "team", label: "Team", icon: Users },
-  { key: "log", label: "Log", icon: ScrollText },
+const NAV = [
+  { key: "dashboard" as PageKey, label: "Home", icon: LayoutDashboard },
+  { key: "mytasks" as PageKey, label: "My Tasks", icon: ClipboardList },
+  { key: "update" as PageKey, label: "Update", icon: PencilLine },
+  { key: "modules" as PageKey, label: "Modules", icon: ListChecks },
+  { key: "team" as PageKey, label: "Team", icon: Users },
 ];
 
 export function MobileNav({ active, onNavigate }: { active: PageKey; onNavigate: (p: PageKey) => void }) {
   return (
-    <nav className="md:hidden fixed bottom-0 inset-x-0 bg-surface border-t border-border flex z-30">
+    <nav className="fixed bottom-0 inset-x-0 bg-surface border-t border-border md:hidden flex z-20">
       {NAV.map((n) => {
         const Icon = n.icon;
         const isActive = active === n.key;
@@ -20,7 +19,7 @@ export function MobileNav({ active, onNavigate }: { active: PageKey; onNavigate:
           <button
             key={n.key}
             onClick={() => onNavigate(n.key)}
-            className={`flex-1 flex flex-col items-center gap-1 py-2.5 text-[10px] ${isActive ? "text-primary" : "text-muted-foreground"}`}
+            className={`flex-1 flex flex-col items-center py-2.5 text-[10px] gap-1 transition-colors ${isActive ? "text-primary" : "text-muted-foreground"}`}
           >
             <Icon className="w-4 h-4" />
             <span>{n.label}</span>
