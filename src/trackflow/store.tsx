@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, useMemo, type ReactNode } from "react";
-import type { LogEntry, Module, Profile, Project, ProjectMember, RiskIssue, Status, Task } from "./types";
+import type { ActiveTimer, LogEntry, Module, Profile, Project, ProjectMember, RiskIssue, Status, Task, TimeEntry } from "./types";
 
 export function todayLabel(d = new Date()) { return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }); }
 export function todayISO(d = new Date()) { return d.toISOString().split("T")[0]; }
@@ -31,11 +31,19 @@ export function statusPillClass(s: Status) {
     default: return "bg-surface-3 text-muted-foreground";
   }
 }
+export function formatDuration(seconds: number): string {
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const s = seconds % 60;
+  if (h > 0) return `${h}h ${m}m`;
+  if (m > 0) return `${m}m ${s}s`;
+  return `${s}s`;
+}
 
 function uid() { return crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2)+Date.now().toString(36); }
 function now() { return new Date().toISOString(); }
 
-const LS_KEY = "trackflow_v1";
+const LS_KEY = "trackflow_v2";
 const OWNER: Profile = { id: "user-1", email: "owner@trackflow.app", display_name: "You (Owner)" };
 const P1 = "proj-1", M1 = "mod-1", M2 = "mod-2";
 
@@ -47,6 +55,8 @@ interface AppData {
   log: Record<string, LogEntry[]>;
   risks: Record<string, RiskIssue[]>;
   profiles: Record<string, Profile>;
+  timeEntries: Record<string, TimeEntry[]>; // keyed by project_id
+  activeTimer: ActiveTimer | null;
 }
 
 function seed(): AppData {
@@ -78,11 +88,22 @@ function seed(): AppData {
     ]},
     log: { [P1]: [] },
     risks: { [P1]: [] },
+    timeEntries: { [P1]: [] },
+    activeTimer: null,
   };
 }
 
 function load(): AppData {
-  try { const r = localStorage.getItem(LS_KEY); if (r) return JSON.parse(r); } catch {}
+  try {
+    const r = localStorage.getItem(LS_KEY);
+    if (r) {
+      const parsed = JSON.parse(r);
+      // Migrate old data that doesn't have timeEntries
+      if (!parsed.timeEntries) parsed.timeEntries = {};
+      if (parsed.activeTimer === undefined) parsed.activeTimer = null;
+      return parsed;
+    }
+  } catch {}
   return seed();
 }
 function save(d: AppData) { try { localStorage.setItem(LS_KEY, JSON.stringify(d)); } catch {} }
@@ -108,6 +129,15 @@ interface Ctx {
   deleteRisk: (id: string) => void;
   canEditModule: (m: Module) => boolean;
   loginAs: (userId: string) => void; allUsers: Profile[];
+  // Time Tracker
+  timeEntries: TimeEntry[];
+  activeTimer: ActiveTimer | null;
+  startTimer: (moduleId: string, taskId: string | null, note?: string) => void;
+  stopTimer: () => void;
+  deleteTimeEntry: (id: string) => void;
+  getTodayEntries: () => TimeEntry[];
+  getTotalTimeForModule: (moduleId: string) => number;
+  getTotalTimeForTask: (taskId: string) => number;
 }
 
 const TrackCtx = createContext<Ctx|null>(null);
@@ -115,8 +145,40 @@ const TrackCtx = createContext<Ctx|null>(null);
 export function TrackProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<AppData>(() => load());
   const [currentProjectId, setCurrentProjectIdState] = useState<string|null>(() => load().projects[0]?.id ?? null);
+  const [tick, setTick] = useState(0);
+
+  // Tick every second to update running timer display
+  useEffect(() => {
+    const interval = setInterval(() => setTick(t => t + 1), 1000);
+    return () => clearInterval(interval);
+  }, []);
 
   useEffect(() => { save(data); }, [data]);
+
+  // Desktop notification reminder: every 5 minutes, if user has pending tasks and no active timer
+  useEffect(() => {
+    const checkReminder = () => {
+      if (data.activeTimer) return; // Already tracking, no reminder needed
+      const userId = data.currentUserId;
+      const allModules = currentProjectId ? (data.modules[currentProjectId] ?? []) : [];
+      const myModules = allModules.filter(m => m.assignee_ids.includes(userId));
+      const pendingTasks = myModules.reduce((s, m) => s + m.tasks.filter(t => !t.done).length, 0);
+      if (pendingTasks === 0) return;
+
+      if (Notification.permission === "granted") {
+        const n = new Notification("TrackFlow Reminder", {
+          body: `You have ${pendingTasks} pending task${pendingTasks !== 1 ? "s" : ""}. Don't forget to start your time tracker!`,
+          icon: "/favicon.ico",
+          tag: "trackflow-reminder",
+          requireInteraction: false,
+        });
+        setTimeout(() => n.close(), 8000);
+      }
+    };
+
+    const interval = setInterval(checkReminder, 5 * 60 * 1000); // every 5 minutes
+    return () => clearInterval(interval);
+  }, [data.activeTimer, data.currentUserId, data.modules, currentProjectId]);
 
   const setData2 = (fn: (d: AppData) => AppData) => setData(prev => { const next = fn(prev); save(next); return next; });
 
@@ -130,6 +192,7 @@ export function TrackProvider({ children }: { children: ReactNode }) {
   const modules = useMemo(() => currentProjectId ? (data.modules[currentProjectId] ?? []) : [], [data, currentProjectId]);
   const log = useMemo(() => currentProjectId ? (data.log[currentProjectId] ?? []) : [], [data, currentProjectId]);
   const risks = useMemo(() => currentProjectId ? (data.risks[currentProjectId] ?? []) : [], [data, currentProjectId]);
+  const timeEntries = useMemo(() => currentProjectId ? (data.timeEntries[currentProjectId] ?? []) : [], [data, currentProjectId, tick]);
   const allUsers = useMemo(() => Object.values(data.profiles), [data.profiles]);
   const allProfiles = allUsers;
 
@@ -148,7 +211,7 @@ export function TrackProvider({ children }: { children: ReactNode }) {
     const id = uid();
     const proj: Project = { id, name, owner_id: user.id, created_at: now() };
     const mem: ProjectMember = { id: uid(), project_id: id, user_id: user.id, role: "owner", profile: user };
-    setData2(d => ({ ...d, projects: [...d.projects, proj], members: { ...d.members, [id]: [mem] }, modules: { ...d.modules, [id]: [] }, log: { ...d.log, [id]: [] }, risks: { ...d.risks, [id]: [] } }));
+    setData2(d => ({ ...d, projects: [...d.projects, proj], members: { ...d.members, [id]: [mem] }, modules: { ...d.modules, [id]: [] }, log: { ...d.log, [id]: [] }, risks: { ...d.risks, [id]: [] }, timeEntries: { ...d.timeEntries, [id]: [] } }));
     setCurrentProjectIdState(id);
   };
 
@@ -158,7 +221,8 @@ export function TrackProvider({ children }: { children: ReactNode }) {
     setData2(d => {
       const { [id]: _m, ...members } = d.members; const { [id]: _mo, ...modules } = d.modules;
       const { [id]: _l, ...log } = d.log; const { [id]: _r, ...risks } = d.risks;
-      return { ...d, projects: d.projects.filter(p => p.id !== id), members, modules, log, risks };
+      const { [id]: _t, ...timeEntries } = d.timeEntries;
+      return { ...d, projects: d.projects.filter(p => p.id !== id), members, modules, log, risks, timeEntries };
     });
     setCurrentProjectIdState(prev => { const rem = data.projects.filter(p => p.id !== id); return rem[0]?.id ?? null; });
   };
@@ -251,6 +315,109 @@ export function TrackProvider({ children }: { children: ReactNode }) {
     setData2(d => ({ ...d, risks: { ...d.risks, [currentProjectId]: (d.risks[currentProjectId] ?? []).filter(r => r.id !== id) } }));
   };
 
+  // ─── Time Tracker ────────────────────────────────────────────────────────────
+  const startTimer = (moduleId: string, taskId: string | null, note = "") => {
+    if (!currentProjectId) return;
+    // Stop existing timer first if running
+    let updatedData = data;
+    if (data.activeTimer) {
+      const entryId = data.activeTimer.entry_id;
+      const startMs = new Date(data.activeTimer.start_time).getTime();
+      const duration = Math.floor((Date.now() - startMs) / 1000);
+      updatedData = {
+        ...updatedData,
+        timeEntries: {
+          ...updatedData.timeEntries,
+          [currentProjectId]: (updatedData.timeEntries[currentProjectId] ?? []).map(e =>
+            e.id === entryId ? { ...e, end_time: now(), duration_seconds: duration } : e
+          ),
+        },
+        activeTimer: null,
+      };
+    }
+
+    const mod = modules.find(m => m.id === moduleId);
+    const task = mod?.tasks.find(t => t.id === taskId);
+    const entryId = uid();
+    const entry: TimeEntry = {
+      id: entryId,
+      project_id: currentProjectId,
+      module_id: moduleId,
+      task_id: taskId,
+      user_id: user.id,
+      start_time: now(),
+      end_time: null,
+      duration_seconds: 0,
+      note,
+      date: todayISO(),
+      modName: mod?.name ?? "—",
+      taskText: task?.text ?? undefined,
+    };
+    const newActive: ActiveTimer = { entry_id: entryId, module_id: moduleId, task_id: taskId, start_time: entry.start_time };
+
+    setData2(() => ({
+      ...updatedData,
+      timeEntries: { ...updatedData.timeEntries, [currentProjectId]: [entry, ...(updatedData.timeEntries[currentProjectId] ?? [])] },
+      activeTimer: newActive,
+    }));
+  };
+
+  const stopTimer = () => {
+    if (!data.activeTimer || !currentProjectId) return;
+    const entryId = data.activeTimer.entry_id;
+    const startMs = new Date(data.activeTimer.start_time).getTime();
+    const duration = Math.floor((Date.now() - startMs) / 1000);
+    setData2(d => ({
+      ...d,
+      timeEntries: {
+        ...d.timeEntries,
+        [currentProjectId]: (d.timeEntries[currentProjectId] ?? []).map(e =>
+          e.id === entryId ? { ...e, end_time: now(), duration_seconds: duration } : e
+        ),
+      },
+      activeTimer: null,
+    }));
+  };
+
+  const deleteTimeEntry = (id: string) => {
+    if (!currentProjectId) return;
+    const isActive = data.activeTimer?.entry_id === id;
+    setData2(d => ({
+      ...d,
+      timeEntries: { ...d.timeEntries, [currentProjectId]: (d.timeEntries[currentProjectId] ?? []).filter(e => e.id !== id) },
+      activeTimer: isActive ? null : d.activeTimer,
+    }));
+  };
+
+  const getTodayEntries = (): TimeEntry[] => {
+    const today = todayISO();
+    return timeEntries.filter(e => e.date === today && e.user_id === user.id);
+  };
+
+  const getTotalTimeForModule = (moduleId: string): number => {
+    return timeEntries
+      .filter(e => e.module_id === moduleId && e.user_id === user.id)
+      .reduce((s, e) => {
+        if (e.end_time) return s + e.duration_seconds;
+        if (data.activeTimer?.entry_id === e.id) {
+          return s + Math.floor((Date.now() - new Date(e.start_time).getTime()) / 1000);
+        }
+        return s;
+      }, 0);
+  };
+
+  const getTotalTimeForTask = (taskId: string): number => {
+    return timeEntries
+      .filter(e => e.task_id === taskId && e.user_id === user.id)
+      .reduce((s, e) => {
+        if (e.end_time) return s + e.duration_seconds;
+        if (data.activeTimer?.entry_id === e.id) {
+          return s + Math.floor((Date.now() - new Date(e.start_time).getTime()) / 1000);
+        }
+        return s;
+      }, 0);
+  };
+
   const value: Ctx = {
     loading: false, user, profile: user, isAdmin, signOut,
     projects, currentProjectId, setCurrentProjectId, currentProject, isProjectOwner, canManageProject,
@@ -261,6 +428,9 @@ export function TrackProvider({ children }: { children: ReactNode }) {
     addTask, toggleTask, deleteTask,
     addLog, deleteLog, addRisk, updateRisk, deleteRisk,
     canEditModule, loginAs, allUsers,
+    timeEntries, activeTimer: data.activeTimer,
+    startTimer, stopTimer, deleteTimeEntry,
+    getTodayEntries, getTotalTimeForModule, getTotalTimeForTask,
   };
 
   return <TrackCtx.Provider value={value}>{children}</TrackCtx.Provider>;

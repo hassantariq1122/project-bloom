@@ -1,14 +1,13 @@
 import { useMemo } from "react";
-import { Check, Lock, X } from "lucide-react";
+import { Check, Lock, Play, Square, X } from "lucide-react";
 import { toast } from "sonner";
-import { moduleColor, moduleProgress, progressColor, useTrack } from "../store";
+import { formatDuration, moduleColor, moduleProgress, progressColor, useTrack } from "../store";
 import { StatusPill } from "../components/StatusPill";
 import { ProgressBar } from "../components/ProgressBar";
 
 export function MyTasksPage() {
-  const { modules, user, toggleTask, deleteTask, canEditModule } = useTrack();
+  const { modules, user, toggleTask, deleteTask, canEditModule, activeTimer, startTimer, stopTimer, getTotalTimeForTask } = useTrack();
 
-  // Only modules the user is assigned to
   const myModules = useMemo(
     () => modules.filter((m) => user && m.assignee_ids.includes(user.id)),
     [modules, user]
@@ -82,47 +81,84 @@ export function MyTasksPage() {
                 {m.tasks.length === 0 && (
                   <div className="text-xs text-muted-foreground-2 py-2">No tasks in this module yet.</div>
                 )}
-                {m.tasks.map((t) => (
-                  <div
-                    key={t.id}
-                    className={`group flex items-center gap-2.5 px-3 py-2.5 rounded-lg border transition-colors
-                      ${t.done
-                        ? "bg-success/5 border-success/20 opacity-70"
-                        : "bg-surface-2 border-border hover:border-border-strong"}`}
-                  >
-                    <button
-                      disabled={!editable}
-                      onClick={async () => {
-                        try { await toggleTask(m.id, t.id); }
-                        catch (e: any) { toast.error(e.message ?? "Failed"); }
-                      }}
-                      className={`w-5 h-5 rounded border flex items-center justify-center shrink-0 transition-colors
-                        ${t.done
-                          ? "bg-success border-success text-white"
-                          : "border-border-strong hover:border-primary"}
-                        disabled:cursor-not-allowed`}
+                {m.tasks.map((t) => {
+                  const isActiveOnThis = activeTimer?.task_id === t.id;
+                  const isActiveOnModule = activeTimer?.module_id === m.id && !activeTimer?.task_id;
+                  const taskTime = getTotalTimeForTask(t.id);
+
+                  return (
+                    <div
+                      key={t.id}
+                      className={`group flex items-center gap-2.5 px-3 py-2.5 rounded-lg border transition-colors
+                        ${isActiveOnThis
+                          ? "bg-warning/8 border-warning/30"
+                          : t.done
+                            ? "bg-success/5 border-success/20 opacity-70"
+                            : "bg-surface-2 border-border hover:border-border-strong"}`}
                     >
-                      {t.done && <Check className="w-3 h-3" />}
-                    </button>
-                    <span className={`text-[13px] flex-1 ${t.done ? "line-through text-muted-foreground-2" : ""}`}>
-                      {t.text}
-                    </span>
-                    {t.done && <span className="text-[10px] text-success shrink-0 font-medium">done</span>}
-                    {editable && !t.done && (
                       <button
+                        disabled={!editable}
                         onClick={async () => {
-                          if (!confirm("Delete this task?")) return;
-                          try { await deleteTask(m.id, t.id); toast.success("Task deleted"); }
+                          try { await toggleTask(m.id, t.id); }
                           catch (e: any) { toast.error(e.message ?? "Failed"); }
                         }}
-                        className="w-5 h-5 rounded text-muted-foreground-2 opacity-0 group-hover:opacity-100 hover:text-danger transition-all flex items-center justify-center shrink-0"
-                        title="Delete task"
+                        className={`w-5 h-5 rounded border flex items-center justify-center shrink-0 transition-colors
+                          ${t.done
+                            ? "bg-success border-success text-white"
+                            : "border-border-strong hover:border-primary"}
+                          disabled:cursor-not-allowed`}
                       >
-                        <X className="w-3 h-3" />
+                        {t.done && <Check className="w-3 h-3" />}
                       </button>
-                    )}
-                  </div>
-                ))}
+                      <span className={`text-[13px] flex-1 ${t.done ? "line-through text-muted-foreground-2" : ""}`}>
+                        {t.text}
+                      </span>
+
+                      {/* Time logged for this task */}
+                      {taskTime > 0 && (
+                        <span className={`text-[10px] font-mono-tabular shrink-0 ${isActiveOnThis ? "text-warning" : "text-muted-foreground-2"}`}>
+                          {formatDuration(taskTime)}
+                        </span>
+                      )}
+
+                      {t.done && <span className="text-[10px] text-success shrink-0 font-medium">done</span>}
+
+                      {/* Timer button - only for pending tasks */}
+                      {editable && !t.done && (
+                        <>
+                          {isActiveOnThis ? (
+                            <button
+                              onClick={() => { stopTimer(); toast.success("Timer stopped"); }}
+                              className="w-6 h-6 rounded border border-warning/40 bg-warning/15 text-warning hover:bg-warning/25 flex items-center justify-center shrink-0 transition-colors"
+                              title="Stop timer"
+                            >
+                              <Square className="w-3 h-3 fill-current" />
+                            </button>
+                          ) : (
+                            <button
+                              onClick={() => { startTimer(m.id, t.id); toast.success("Timer started for task"); }}
+                              className="w-6 h-6 rounded border border-transparent bg-transparent text-muted-foreground-2 opacity-0 group-hover:opacity-100 hover:border-primary/40 hover:bg-primary/10 hover:text-primary flex items-center justify-center shrink-0 transition-all"
+                              title="Start timer for this task"
+                            >
+                              <Play className="w-3 h-3 fill-current" />
+                            </button>
+                          )}
+                          <button
+                            onClick={async () => {
+                              if (!confirm("Delete this task?")) return;
+                              try { await deleteTask(m.id, t.id); toast.success("Task deleted"); }
+                              catch (e: any) { toast.error(e.message ?? "Failed"); }
+                            }}
+                            className="w-5 h-5 rounded text-muted-foreground-2 opacity-0 group-hover:opacity-100 hover:text-danger transition-all flex items-center justify-center shrink-0"
+                            title="Delete task"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </div>
           );

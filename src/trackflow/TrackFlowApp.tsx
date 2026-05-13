@@ -10,8 +10,9 @@ import { TeamPage } from "./pages/Team";
 import { LogList } from "./pages/Log";
 import { RisksPage } from "./pages/Risks";
 import { MyTasksPage } from "./pages/MyTasks";
+import { TimeTrackerPage } from "./pages/TimeTracker";
 import { AddModuleModal, CreateProjectModal, InviteMemberModal } from "./components/Modals";
-import { moduleProgress, statusLabel, todayISO, todayLabel, useTrack } from "./store";
+import { formatDuration, moduleProgress, statusLabel, todayISO, todayLabel, useTrack } from "./store";
 
 const TITLES: Record<PageKey, string> = {
   dashboard: "Dashboard",
@@ -21,10 +22,11 @@ const TITLES: Record<PageKey, string> = {
   team: "Team",
   log: "Activity Log",
   mytasks: "My Tasks",
+  timetracker: "Time Tracker",
 };
 
 export default function TrackFlowApp() {
-  const { modules, log, currentProject, isAdmin, canManageProject } = useTrack();
+  const { modules, log, currentProject, isAdmin, canManageProject, activeTimer } = useTrack();
   const [page, setPage] = useState<PageKey>("dashboard");
   const [createProjOpen, setCreateProjOpen] = useState(false);
   const [addModOpen, setAddModOpen] = useState(false);
@@ -63,6 +65,16 @@ export default function TrackFlowApp() {
             </p>
           </div>
           <div className="flex gap-2 shrink-0">
+            {/* Active timer badge in header */}
+            {activeTimer && (
+              <button
+                onClick={() => setPage("timetracker")}
+                className="hidden sm:inline-flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg bg-warning/15 border border-warning/30 text-warning hover:bg-warning/25 transition-colors"
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-warning animate-pulse" />
+                Timer Running
+              </button>
+            )}
             {canManageProject && (
               <button
                 onClick={() => setCreateProjOpen(true)}
@@ -109,6 +121,7 @@ export default function TrackFlowApp() {
               {page === "mytasks" && <MyTasksPage />}
               {page === "update" && <UpdatePage />}
               {page === "modules" && <ModulesPage onAddModule={() => setAddModOpen(true)} />}
+              {page === "timetracker" && <TimeTrackerPage />}
               {page === "risks" && <RisksPage />}
               {page === "team" && <TeamPage onAddMember={() => setAddMemOpen(true)} />}
               {page === "log" && <LogList />}
