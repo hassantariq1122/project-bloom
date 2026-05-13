@@ -1,15 +1,16 @@
 import { useState } from "react";
-import { LayoutDashboard, PencilLine, ListChecks, Users, ScrollText, ChevronDown, LogOut, Plus, FolderKanban, AlertTriangle, Trash2, ClipboardList } from "lucide-react";
+import { LayoutDashboard, PencilLine, ListChecks, Users, ScrollText, ChevronDown, LogOut, Plus, FolderKanban, AlertTriangle, Trash2, ClipboardList, Timer } from "lucide-react";
 import { toast } from "sonner";
-import { useTrack } from "../store";
+import { useTrack, formatDuration } from "../store";
 
-export type PageKey = "dashboard" | "update" | "modules" | "risks" | "team" | "log" | "mytasks";
+export type PageKey = "dashboard" | "update" | "modules" | "risks" | "team" | "log" | "mytasks" | "timetracker";
 
 const NAV: { key: PageKey; label: string; icon: typeof LayoutDashboard }[] = [
   { key: "dashboard", label: "Dashboard", icon: LayoutDashboard },
   { key: "mytasks", label: "My Tasks", icon: ClipboardList },
   { key: "update", label: "Daily Update", icon: PencilLine },
   { key: "modules", label: "Modules & Tasks", icon: ListChecks },
+  { key: "timetracker", label: "Time Tracker", icon: Timer },
   { key: "risks", label: "Risks & Issues", icon: AlertTriangle },
   { key: "team", label: "Team", icon: Users },
   { key: "log", label: "Activity Log", icon: ScrollText },
@@ -22,7 +23,7 @@ interface Props {
 }
 
 export function Sidebar({ active, onNavigate, onCreateProject }: Props) {
-  const { projects, currentProject, setCurrentProjectId, profile, isAdmin, canManageProject, deleteProject, signOut } = useTrack();
+  const { projects, currentProject, setCurrentProjectId, profile, isAdmin, canManageProject, deleteProject, signOut, activeTimer } = useTrack();
   const [open, setOpen] = useState(false);
 
   const handleDeleteProject = async (e: React.MouseEvent, id: string, name: string) => {
@@ -44,7 +45,7 @@ export function Sidebar({ active, onNavigate, onCreateProject }: Props) {
           <div className="w-8 h-8 rounded-lg bg-primary text-primary-foreground flex items-center justify-center font-semibold">TF</div>
           <div>
             <div className="text-[15px] font-semibold tracking-tight">TrackFlow</div>
-            <div className="text-[11px] text-muted-foreground-2 font-mono-tabular mt-0.5">v3.0</div>
+            <div className="text-[11px] text-muted-foreground-2 font-mono-tabular mt-0.5">v3.1</div>
           </div>
         </div>
       </div>
@@ -97,11 +98,26 @@ export function Sidebar({ active, onNavigate, onCreateProject }: Props) {
         </div>
       </div>
 
+      {/* Active timer pill in sidebar */}
+      {activeTimer && (
+        <div
+          className="mx-5 mb-3 px-3 py-2 rounded-lg bg-warning/10 border border-warning/30 flex items-center gap-2 cursor-pointer hover:bg-warning/15 transition-colors"
+          onClick={() => onNavigate("timetracker")}
+        >
+          <div className="w-2 h-2 rounded-full bg-warning animate-pulse shrink-0" />
+          <div className="flex-1 min-w-0">
+            <div className="text-[10px] text-warning font-semibold">Timer running</div>
+          </div>
+          <Timer className="w-3 h-3 text-warning shrink-0" />
+        </div>
+      )}
+
       <div className="text-[10px] font-semibold uppercase tracking-[1px] text-muted-foreground-2 px-5 pb-2">Navigation</div>
       <nav className="flex flex-col">
         {NAV.map((n) => {
           const Icon = n.icon;
           const isActive = active === n.key;
+          const isTimer = n.key === "timetracker";
           return (
             <button
               key={n.key}
@@ -112,7 +128,10 @@ export function Sidebar({ active, onNavigate, onCreateProject }: Props) {
               ].join(" ")}
             >
               <Icon className="w-4 h-4" />
-              <span>{n.label}</span>
+              <span className="flex-1">{n.label}</span>
+              {isTimer && activeTimer && (
+                <span className="w-2 h-2 rounded-full bg-warning animate-pulse shrink-0" />
+              )}
             </button>
           );
         })}

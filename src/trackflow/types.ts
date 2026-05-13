@@ -18,7 +18,7 @@ export interface Module {
   position: number;
   created_at: string;
   tasks: Task[];
-  assignee_ids: string[]; // user ids assigned
+  assignee_ids: string[];
 }
 
 export interface Project {
@@ -53,7 +53,6 @@ export interface LogEntry {
   progress: number | null;
   note: string;
   created_at: string;
-  // joined display fields
   modName?: string;
   memberName?: string;
 }
@@ -77,8 +76,30 @@ export interface RiskIssue {
   created_by: string;
   created_at: string;
   updated_at: string;
-  // joined
   modName?: string;
   ownerName?: string;
   creatorName?: string;
+}
+
+// ─── Time Tracker ─────────────────────────────────────────────────────────────
+export interface TimeEntry {
+  id: string;
+  project_id: string;
+  module_id: string;
+  task_id: string | null;
+  user_id: string;
+  start_time: string;       // ISO string
+  end_time: string | null;  // ISO string, null = still running
+  duration_seconds: number; // 0 while running, filled on stop
+  note: string;
+  date: string;             // YYYY-MM-DD
+  modName?: string;
+  taskText?: string;
+}
+
+export interface ActiveTimer {
+  entry_id: string;
+  module_id: string;
+  task_id: string | null;
+  start_time: string;
 }
