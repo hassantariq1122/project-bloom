@@ -1,15 +1,11 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { supabase } from "@/integrations/supabase/client";
-import type { Session, User } from "@supabase/supabase-js";
+import { createContext, useCallback, useContext, useEffect, useState, useMemo, type ReactNode } from "react";
 import type { LogEntry, Module, Profile, Project, ProjectMember, RiskIssue, Status, Task } from "./types";
 
-// ---------- helpers exported for components ----------
+// ---------- helpers ----------
 export function todayLabel(d = new Date()) {
   return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
 }
-export function todayISO(d = new Date()) {
-  return d.toISOString().split("T")[0];
-}
+export function todayISO(d = new Date()) { return d.toISOString().split("T")[0]; }
 export function moduleProgress(m: Module): number {
   if (!m.tasks || m.tasks.length === 0) return m.manual_progress ?? 0;
   return Math.round((m.tasks.filter((t) => t.done).length / m.tasks.length) * 100);
@@ -45,223 +41,167 @@ export function statusPillClass(s: Status) {
   }
 }
 
+// ---------- UUID helper ----------
+function uuid() { return crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36); }
+function now() { return new Date().toISOString(); }
+
+// ---------- localStorage helpers ----------
+const LS_KEY = "trackflow_data";
+interface AppData {
+  currentUser: Profile;
+  projects: Project[];
+  members: Record<string, ProjectMember[]>;   // project_id -> members
+  modules: Record<string, Module[]>;          // project_id -> modules
+  log: Record<string, LogEntry[]>;            // project_id -> log
+  risks: Record<string, RiskIssue[]>;         // project_id -> risks
+}
+
+const DEMO_USER: Profile = { id: "user-1", email: "you@trackflow.app", display_name: "You (Owner)" };
+const DEMO_PROJECT_ID = "proj-demo";
+const DEMO_MOD1 = "mod-1";
+const DEMO_MOD2 = "mod-2";
+
+function defaultData(): AppData {
+  return {
+    currentUser: DEMO_USER,
+    projects: [{ id: DEMO_PROJECT_ID, name: "Demo Project", owner_id: DEMO_USER.id, created_at: now() }],
+    members: {
+      [DEMO_PROJECT_ID]: [
+        { id: "mem-1", project_id: DEMO_PROJECT_ID, user_id: DEMO_USER.id, role: "owner", profile: DEMO_USER },
+        { id: "mem-2", project_id: DEMO_PROJECT_ID, user_id: "user-2", role: "member", profile: { id: "user-2", email: "alice@example.com", display_name: "Alice" } },
+        { id: "mem-3", project_id: DEMO_PROJECT_ID, user_id: "user-3", role: "member", profile: { id: "user-3", email: "bob@example.com", display_name: "Bob" } },
+      ],
+    },
+    modules: {
+      [DEMO_PROJECT_ID]: [
+        {
+          id: DEMO_MOD1, project_id: DEMO_PROJECT_ID, name: "Backend API", status: "in-progress",
+          manual_progress: null, position: 0, created_at: now(),
+          assignee_ids: [DEMO_USER.id, "user-2"],
+          tasks: [
+            { id: "t1", module_id: DEMO_MOD1, text: "Set up REST endpoints", done: true, position: 0, created_at: now() },
+            { id: "t2", module_id: DEMO_MOD1, text: "Auth middleware", done: true, position: 1, created_at: now() },
+            { id: "t3", module_id: DEMO_MOD1, text: "Database schema", done: false, position: 2, created_at: now() },
+            { id: "t4", module_id: DEMO_MOD1, text: "Write API docs", done: false, position: 3, created_at: now() },
+          ],
+        },
+        {
+          id: DEMO_MOD2, project_id: DEMO_PROJECT_ID, name: "Frontend UI", status: "in-progress",
+          manual_progress: null, position: 1, created_at: now(),
+          assignee_ids: ["user-3"],
+          tasks: [
+            { id: "t5", module_id: DEMO_MOD2, text: "Component library setup", done: true, position: 0, created_at: now() },
+            { id: "t6", module_id: DEMO_MOD2, text: "Dashboard page", done: false, position: 1, created_at: now() },
+            { id: "t7", module_id: DEMO_MOD2, text: "Mobile responsive pass", done: false, position: 2, created_at: now() },
+          ],
+        },
+      ],
+    },
+    log: { [DEMO_PROJECT_ID]: [] },
+    risks: { [DEMO_PROJECT_ID]: [] },
+  };
+}
+
+function loadData(): AppData {
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    if (raw) return JSON.parse(raw) as AppData;
+  } catch {}
+  return defaultData();
+}
+
+function saveData(d: AppData) {
+  try { localStorage.setItem(LS_KEY, JSON.stringify(d)); } catch {}
+}
+
 // ---------- context ----------
 interface Ctx {
   loading: boolean;
-  session: Session | null;
-  user: User | null;
+  user: Profile | null;
   profile: Profile | null;
   isAdmin: boolean;
-  signOut: () => Promise<void>;
+  signOut: () => void;
 
   projects: Project[];
   currentProjectId: string | null;
   setCurrentProjectId: (id: string | null) => void;
   currentProject: Project | null;
   isProjectOwner: boolean;
-  canManageProject: boolean; // admin or owner
+  canManageProject: boolean;
 
-  members: ProjectMember[]; // members of current project
-  modules: Module[];        // visible modules of current project
-  log: LogEntry[];          // log of current project
-  allProfiles: Profile[];   // for inviting (admin/owner)
-  risks: RiskIssue[];       // risks & issues of current project
+  members: ProjectMember[];
+  modules: Module[];
+  log: LogEntry[];
+  allProfiles: Profile[];
+  risks: RiskIssue[];
 
-  refresh: () => Promise<void>;
+  refresh: () => void;
 
-  // project ops
-  createProject: (name: string) => Promise<void>;
-  renameProject: (id: string, name: string) => Promise<void>;
-  deleteProject: (id: string) => Promise<void>;
+  createProject: (name: string) => void;
+  renameProject: (id: string, name: string) => void;
+  deleteProject: (id: string) => void;
 
-  // member ops
-  addMemberByEmail: (email: string) => Promise<void>;
-  removeMember: (memberId: string) => Promise<void>;
+  addMemberByEmail: (email: string) => void;
+  removeMember: (memberId: string) => void;
 
-  // module ops
-  addModule: (name: string, status: Status, assigneeIds: string[]) => Promise<void>;
-  updateModule: (id: string, patch: { name?: string; status?: Status; manual_progress?: number | null }) => Promise<void>;
-  setModuleAssignees: (id: string, userIds: string[]) => Promise<void>;
-  deleteModule: (id: string) => Promise<void>;
-  cycleStatus: (id: string) => Promise<void>;
+  addModule: (name: string, status: Status, assigneeIds: string[]) => void;
+  updateModule: (id: string, patch: { name?: string; status?: Status; manual_progress?: number | null }) => void;
+  setModuleAssignees: (id: string, userIds: string[]) => void;
+  deleteModule: (id: string) => void;
+  cycleStatus: (id: string) => void;
 
-  // task ops
-  addTask: (moduleId: string, text: string, done?: boolean) => Promise<void>;
-  toggleTask: (moduleId: string, taskId: string) => Promise<void>;
-  deleteTask: (moduleId: string, taskId: string) => Promise<void>;
+  addTask: (moduleId: string, text: string, done?: boolean) => void;
+  toggleTask: (moduleId: string, taskId: string) => void;
+  deleteTask: (moduleId: string, taskId: string) => void;
 
-  // log
-  addLog: (e: { module_id: string | null; type: string; progress: number | null; note: string }) => Promise<void>;
-  deleteLog: (id: string) => Promise<void>;
+  addLog: (e: { module_id: string | null; type: string; progress: number | null; note: string }) => void;
+  deleteLog: (id: string) => void;
 
-  // risks & issues
-  addRisk: (r: { kind: RiskIssue["kind"]; title: string; description: string; impact: RiskIssue["impact"]; likelihood: RiskIssue["likelihood"]; module_id: string | null; owner_id: string | null }) => Promise<void>;
-  updateRisk: (id: string, patch: Partial<Pick<RiskIssue, "kind" | "title" | "description" | "impact" | "likelihood" | "status" | "module_id" | "owner_id">>) => Promise<void>;
-  deleteRisk: (id: string) => Promise<void>;
+  addRisk: (r: { kind: RiskIssue["kind"]; title: string; description: string; impact: RiskIssue["impact"]; likelihood: RiskIssue["likelihood"]; module_id: string | null; owner_id: string | null }) => void;
+  updateRisk: (id: string, patch: Partial<Pick<RiskIssue, "kind" | "title" | "description" | "impact" | "likelihood" | "status" | "module_id" | "owner_id">>) => void;
+  deleteRisk: (id: string) => void;
 
-  // permissions
   canEditModule: (m: Module) => boolean;
+
+  // login simulation
+  loginAs: (userId: string) => void;
+  allUsers: Profile[];
 }
 
 const TrackCtx = createContext<Ctx | null>(null);
 
-const CURRENT_PROJECT_KEY = "trackflow_current_project";
-
 export function TrackProvider({ children }: { children: ReactNode }) {
-  const [loading, setLoading] = useState(true);
-  const [session, setSession] = useState<Session | null>(null);
-  const [user, setUser] = useState<User | null>(null);
-  const [profile, setProfile] = useState<Profile | null>(null);
-  const [isAdmin, setIsAdmin] = useState(false);
-
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [currentProjectId, _setCurrentProjectId] = useState<string | null>(
-    () => (typeof window !== "undefined" ? localStorage.getItem(CURRENT_PROJECT_KEY) : null),
+  const [data, setData] = useState<AppData>(() => loadData());
+  const [currentProjectId, setCurrentProjectIdState] = useState<string | null>(
+    () => data.projects[0]?.id ?? null
   );
 
-  const [members, setMembers] = useState<ProjectMember[]>([]);
-  const [modules, setModules] = useState<Module[]>([]);
-  const [log, setLog] = useState<LogEntry[]>([]);
-  const [allProfiles, setAllProfiles] = useState<Profile[]>([]);
-  const [risks, setRisks] = useState<RiskIssue[]>([]);
+  // Persist on every change
+  useEffect(() => { saveData(data); }, [data]);
 
-  const setCurrentProjectId = useCallback((id: string | null) => {
-    _setCurrentProjectId(id);
-    if (id) localStorage.setItem(CURRENT_PROJECT_KEY, id);
-    else localStorage.removeItem(CURRENT_PROJECT_KEY);
-  }, []);
+  const user = data.currentUser;
+  const profile = data.currentUser;
+  const projects = data.projects;
 
-  // --- Auth bootstrap ---
-  useEffect(() => {
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, sess) => {
-      setSession(sess);
-      setUser(sess?.user ?? null);
-      if (!sess) {
-        setProfile(null); setIsAdmin(false); setProjects([]); setMembers([]); setModules([]); setLog([]);
-      }
-    });
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session);
-      setUser(data.session?.user ?? null);
-      setLoading(false);
-    });
-    return () => sub.subscription.unsubscribe();
-  }, []);
-
-  // --- Load profile + admin role + projects when user changes ---
-  const loadUserContext = useCallback(async (uid: string) => {
-    const [{ data: prof }, { data: roles }, { data: projs }] = await Promise.all([
-      supabase.from("profiles").select("*").eq("id", uid).maybeSingle(),
-      supabase.from("user_roles").select("role").eq("user_id", uid),
-      supabase.from("projects").select("*").order("created_at", { ascending: true }),
-    ]);
-    setProfile(prof ?? null);
-    setIsAdmin(!!roles?.some((r) => r.role === "admin"));
-    setProjects(projs ?? []);
-    if (projs && projs.length && !projs.find((p) => p.id === currentProjectId)) {
-      setCurrentProjectId(projs[0].id);
-    } else if (!projs || projs.length === 0) {
-      setCurrentProjectId(null);
-    }
-  }, [currentProjectId, setCurrentProjectId]);
-
-  useEffect(() => {
-    if (user) loadUserContext(user.id);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user]);
-
-  // --- Load project data when currentProject changes ---
-  const loadProjectData = useCallback(async (projectId: string) => {
-    const [{ data: pmRows }, { data: modRows }, { data: assigneeRows }, { data: taskRows }, { data: logRows }, { data: riskRows }] = await Promise.all([
-      supabase.from("project_members").select("*").eq("project_id", projectId),
-      supabase.from("modules").select("*").eq("project_id", projectId).order("position", { ascending: true }).order("created_at", { ascending: true }),
-      supabase.from("module_assignees").select("*"),
-      supabase.from("tasks").select("*").order("position", { ascending: true }).order("created_at", { ascending: true }),
-      supabase.from("log_entries").select("*").eq("project_id", projectId).order("created_at", { ascending: false }).limit(500),
-      supabase.from("risks_issues").select("*").eq("project_id", projectId).order("created_at", { ascending: false }),
-    ]);
-
-    const memberUserIds = (pmRows ?? []).map((r) => r.user_id);
-    const profileIds = Array.from(new Set([
-      ...memberUserIds,
-      ...((logRows ?? []).map((l) => l.user_id)),
-      ...((riskRows ?? []).flatMap((r) => [r.created_by, r.owner_id].filter(Boolean) as string[])),
-    ]));
-    let profileMap = new Map<string, Profile>();
-    if (profileIds.length) {
-      const { data: profs } = await supabase.from("profiles").select("*").in("id", profileIds);
-      profileMap = new Map((profs ?? []).map((p) => [p.id, p as Profile]));
-    }
-
-    const enrichedMembers: ProjectMember[] = (pmRows ?? []).map((m) => ({
-      ...m, profile: profileMap.get(m.user_id),
-    }));
-
-    const moduleIds = new Set((modRows ?? []).map((m) => m.id));
-    const assigneesByMod = new Map<string, string[]>();
-    (assigneeRows ?? []).forEach((a) => {
-      if (!moduleIds.has(a.module_id)) return;
-      const arr = assigneesByMod.get(a.module_id) ?? [];
-      arr.push(a.user_id);
-      assigneesByMod.set(a.module_id, arr);
-    });
-    const tasksByMod = new Map<string, Task[]>();
-    (taskRows ?? []).forEach((t) => {
-      if (!moduleIds.has(t.module_id)) return;
-      const arr = tasksByMod.get(t.module_id) ?? [];
-      arr.push(t as Task);
-      tasksByMod.set(t.module_id, arr);
-    });
-
-    const enrichedModules: Module[] = (modRows ?? []).map((m) => ({
-      ...m,
-      status: m.status as Status,
-      tasks: tasksByMod.get(m.id) ?? [],
-      assignee_ids: assigneesByMod.get(m.id) ?? [],
-    }));
-
-    const modNameMap = new Map(enrichedModules.map((m) => [m.id, m.name]));
-    const enrichedLog: LogEntry[] = (logRows ?? []).map((l) => ({
-      ...l,
-      modName: l.module_id ? (modNameMap.get(l.module_id) ?? "—") : "—",
-      memberName: profileMap.get(l.user_id)?.display_name ?? profileMap.get(l.user_id)?.email ?? "—",
-    }));
-
-    const enrichedRisks: RiskIssue[] = (riskRows ?? []).map((r) => ({
-      ...(r as RiskIssue),
-      modName: r.module_id ? (modNameMap.get(r.module_id) ?? "—") : "—",
-      ownerName: r.owner_id ? (profileMap.get(r.owner_id)?.display_name ?? profileMap.get(r.owner_id)?.email ?? "—") : "—",
-      creatorName: profileMap.get(r.created_by)?.display_name ?? profileMap.get(r.created_by)?.email ?? "—",
-    }));
-
-    setMembers(enrichedMembers);
-    setModules(enrichedModules);
-    setLog(enrichedLog);
-    setRisks(enrichedRisks);
-  }, []);
-
-  useEffect(() => {
-    if (user && currentProjectId) loadProjectData(currentProjectId);
-    else { setMembers([]); setModules([]); setLog([]); setRisks([]); }
-  }, [user, currentProjectId, loadProjectData]);
-
-  // load all profiles when admin/owner viewing (for invite picker)
-  useEffect(() => {
-    if (!user) return;
-    if (!isAdmin && !projects.find((p) => p.id === currentProjectId)?.owner_id) return;
-    supabase.from("profiles").select("*").then(({ data }) => setAllProfiles((data ?? []) as Profile[]));
-  }, [user, isAdmin, projects, currentProjectId]);
-
-  const refresh = useCallback(async () => {
-    if (user) await loadUserContext(user.id);
-    if (currentProjectId) await loadProjectData(currentProjectId);
-  }, [user, currentProjectId, loadUserContext, loadProjectData]);
+  const setCurrentProjectId = (id: string | null) => setCurrentProjectIdState(id);
 
   const currentProject = useMemo(() => projects.find((p) => p.id === currentProjectId) ?? null, [projects, currentProjectId]);
-  const isProjectOwner = !!(currentProject && user && currentProject.owner_id === user.id);
+  const isProjectOwner = !!(currentProject && currentProject.owner_id === user.id);
+  const isAdmin = isProjectOwner;
   const canManageProject = isAdmin || isProjectOwner;
 
-  const signOut = async () => { await supabase.auth.signOut(); };
+  const members = useMemo(() => (currentProjectId ? data.members[currentProjectId] ?? [] : []), [data, currentProjectId]);
+  const modules = useMemo(() => (currentProjectId ? data.modules[currentProjectId] ?? [] : []), [data, currentProjectId]);
+  const log = useMemo(() => (currentProjectId ? data.log[currentProjectId] ?? [] : []), [data, currentProjectId]);
+  const risks = useMemo(() => (currentProjectId ? data.risks[currentProjectId] ?? [] : []), [data, currentProjectId]);
+
+  // Collect all known profiles
+  const allUsers = useMemo(() => {
+    const map = new Map<string, Profile>();
+    Object.values(data.members).flat().forEach((m) => { if (m.profile) map.set(m.user_id, m.profile); });
+    return Array.from(map.values());
+  }, [data]);
+  const allProfiles = allUsers;
 
   const canEditModule = useCallback((m: Module) => {
     if (!user) return false;
@@ -269,161 +209,238 @@ export function TrackProvider({ children }: { children: ReactNode }) {
     return m.assignee_ids.includes(user.id);
   }, [user, isAdmin, isProjectOwner]);
 
+  const refresh = () => setData(loadData());
+
+  const signOut = () => {
+    setData((d) => ({ ...d, currentUser: DEMO_USER }));
+  };
+
+  const loginAs = (userId: string) => {
+    const profile = allUsers.find((u) => u.id === userId);
+    if (profile) setData((d) => ({ ...d, currentUser: profile }));
+  };
+
   // ---- Project ops ----
-  const createProject = useCallback(async (name: string) => {
-    if (!user) return;
-    const { data, error } = await supabase.from("projects").insert({ name, owner_id: user.id }).select().single();
-    if (error) throw error;
-    // Auto-add owner as project member
-    await supabase.from("project_members").insert({ project_id: data.id, user_id: user.id, role: "owner" });
-    await loadUserContext(user.id);
-    setCurrentProjectId(data.id);
-  }, [user, loadUserContext, setCurrentProjectId]);
+  const createProject = (name: string) => {
+    const id = uuid();
+    const proj: Project = { id, name, owner_id: user.id, created_at: now() };
+    const ownerMember: ProjectMember = { id: uuid(), project_id: id, user_id: user.id, role: "owner", profile: user };
+    setData((d) => ({
+      ...d,
+      projects: [...d.projects, proj],
+      members: { ...d.members, [id]: [ownerMember] },
+      modules: { ...d.modules, [id]: [] },
+      log: { ...d.log, [id]: [] },
+      risks: { ...d.risks, [id]: [] },
+    }));
+    setCurrentProjectIdState(id);
+  };
 
-  const renameProject = useCallback(async (id: string, name: string) => {
-    const { error } = await supabase.from("projects").update({ name }).eq("id", id);
-    if (error) throw error;
-    setProjects((ps) => ps.map((p) => (p.id === id ? { ...p, name } : p)));
-  }, []);
+  const renameProject = (id: string, name: string) => {
+    setData((d) => ({ ...d, projects: d.projects.map((p) => p.id === id ? { ...p, name } : p) }));
+  };
 
-  const deleteProject = useCallback(async (id: string) => {
-    const { error } = await supabase.from("projects").delete().eq("id", id);
-    if (error) throw error;
-    setProjects((ps) => ps.filter((p) => p.id !== id));
-    if (currentProjectId === id) setCurrentProjectId(null);
-  }, [currentProjectId, setCurrentProjectId]);
+  const deleteProject = (id: string) => {
+    setData((d) => {
+      const { [id]: _m, ...members } = d.members;
+      const { [id]: _mo, ...modules } = d.modules;
+      const { [id]: _l, ...log } = d.log;
+      const { [id]: _r, ...risks } = d.risks;
+      return { ...d, projects: d.projects.filter((p) => p.id !== id), members, modules, log, risks };
+    });
+    if (currentProjectId === id) {
+      setCurrentProjectIdState((prev) => {
+        const remaining = data.projects.filter((p) => p.id !== id);
+        return remaining[0]?.id ?? null;
+      });
+    }
+  };
 
   // ---- Member ops ----
-  const addMemberByEmail = useCallback(async (email: string) => {
+  const addMemberByEmail = (email: string) => {
     if (!currentProjectId) throw new Error("No project selected");
-    const { data: prof } = await supabase.from("profiles").select("*").ilike("email", email.trim()).maybeSingle();
-    if (!prof) throw new Error("No user found with that email. They must sign up first.");
-    const { error } = await supabase.from("project_members").insert({ project_id: currentProjectId, user_id: prof.id, role: "member" });
-    if (error) throw error;
-    await loadProjectData(currentProjectId);
-  }, [currentProjectId, loadProjectData]);
+    const trimmed = email.trim().toLowerCase();
+    // Check if already a member
+    const existing = members.find((m) => m.profile?.email?.toLowerCase() === trimmed);
+    if (existing) throw new Error("This person is already a member of this project.");
+    // Create or find profile
+    let profile = allUsers.find((u) => u.email?.toLowerCase() === trimmed);
+    if (!profile) {
+      profile = { id: uuid(), email: trimmed, display_name: trimmed.split("@")[0] };
+    }
+    const member: ProjectMember = { id: uuid(), project_id: currentProjectId, user_id: profile.id, role: "member", profile };
+    setData((d) => ({
+      ...d,
+      members: { ...d.members, [currentProjectId]: [...(d.members[currentProjectId] ?? []), member] },
+    }));
+  };
 
-  const removeMember = useCallback(async (memberId: string) => {
-    const { error } = await supabase.from("project_members").delete().eq("id", memberId);
-    if (error) throw error;
-    if (currentProjectId) await loadProjectData(currentProjectId);
-  }, [currentProjectId, loadProjectData]);
+  const removeMember = (memberId: string) => {
+    if (!currentProjectId) return;
+    setData((d) => ({
+      ...d,
+      members: { ...d.members, [currentProjectId]: (d.members[currentProjectId] ?? []).filter((m) => m.id !== memberId) },
+    }));
+  };
 
   // ---- Module ops ----
-  const addModule = useCallback(async (name: string, status: Status, assigneeIds: string[]) => {
+  const addModule = (name: string, status: Status, assigneeIds: string[]) => {
     if (!currentProjectId) return;
-    const { data, error } = await supabase.from("modules").insert({
-      project_id: currentProjectId, name, status, position: modules.length,
-    }).select().single();
-    if (error) throw error;
-    if (assigneeIds.length) {
-      await supabase.from("module_assignees").insert(assigneeIds.map((uid) => ({ module_id: data.id, user_id: uid })));
-    }
-    await loadProjectData(currentProjectId);
-  }, [currentProjectId, modules.length, loadProjectData]);
+    const mod: Module = {
+      id: uuid(), project_id: currentProjectId, name, status,
+      manual_progress: null, position: modules.length, created_at: now(),
+      tasks: [], assignee_ids: assigneeIds,
+    };
+    setData((d) => ({
+      ...d,
+      modules: { ...d.modules, [currentProjectId]: [...(d.modules[currentProjectId] ?? []), mod] },
+    }));
+  };
 
-  const updateModule: Ctx["updateModule"] = useCallback(async (id, patch) => {
-    const { error } = await supabase.from("modules").update(patch).eq("id", id);
-    if (error) throw error;
-    setModules((ms) => ms.map((m) => (m.id === id ? { ...m, ...patch } : m)));
-  }, []);
+  const updateModule = (id: string, patch: { name?: string; status?: Status; manual_progress?: number | null }) => {
+    if (!currentProjectId) return;
+    setData((d) => ({
+      ...d,
+      modules: {
+        ...d.modules,
+        [currentProjectId]: (d.modules[currentProjectId] ?? []).map((m) => m.id === id ? { ...m, ...patch } : m),
+      },
+    }));
+  };
 
-  const setModuleAssignees = useCallback(async (id: string, userIds: string[]) => {
-    await supabase.from("module_assignees").delete().eq("module_id", id);
-    if (userIds.length) {
-      const { error } = await supabase.from("module_assignees").insert(userIds.map((uid) => ({ module_id: id, user_id: uid })));
-      if (error) throw error;
-    }
-    setModules((ms) => ms.map((m) => (m.id === id ? { ...m, assignee_ids: userIds } : m)));
-  }, []);
+  const setModuleAssignees = (id: string, userIds: string[]) => {
+    if (!currentProjectId) return;
+    setData((d) => ({
+      ...d,
+      modules: {
+        ...d.modules,
+        [currentProjectId]: (d.modules[currentProjectId] ?? []).map((m) => m.id === id ? { ...m, assignee_ids: userIds } : m),
+      },
+    }));
+  };
 
-  const deleteModule = useCallback(async (id: string) => {
-    const { error } = await supabase.from("modules").delete().eq("id", id);
-    if (error) throw error;
-    setModules((ms) => ms.filter((m) => m.id !== id));
-  }, []);
+  const deleteModule = (id: string) => {
+    if (!currentProjectId) return;
+    setData((d) => ({
+      ...d,
+      modules: { ...d.modules, [currentProjectId]: (d.modules[currentProjectId] ?? []).filter((m) => m.id !== id) },
+    }));
+  };
 
-  const cycleStatus = useCallback(async (id: string) => {
+  const cycleStatus = (id: string) => {
     const order: Status[] = ["not-started", "in-progress", "at-risk", "complete"];
     const m = modules.find((x) => x.id === id);
     if (!m) return;
     const next = order[(order.indexOf(m.status) + 1) % order.length];
-    await updateModule(id, { status: next });
-  }, [modules, updateModule]);
+    updateModule(id, { status: next });
+  };
 
   // ---- Task ops ----
-  const addTask = useCallback(async (moduleId: string, text: string, done = false) => {
-    const m = modules.find((x) => x.id === moduleId);
-    const { data, error } = await supabase.from("tasks").insert({
-      module_id: moduleId, text, done, position: m?.tasks.length ?? 0,
-    }).select().single();
-    if (error) throw error;
-    setModules((ms) => ms.map((mm) => mm.id === moduleId ? { ...mm, tasks: [...mm.tasks, data as Task] } : mm));
-  }, [modules]);
+  const addTask = (moduleId: string, text: string, done = false) => {
+    if (!currentProjectId) return;
+    const task: Task = { id: uuid(), module_id: moduleId, text, done, position: 0, created_at: now() };
+    setData((d) => ({
+      ...d,
+      modules: {
+        ...d.modules,
+        [currentProjectId]: (d.modules[currentProjectId] ?? []).map((m) =>
+          m.id === moduleId ? { ...m, tasks: [...m.tasks, task] } : m
+        ),
+      },
+    }));
+  };
 
-  const toggleTask = useCallback(async (moduleId: string, taskId: string) => {
-    const mod = modules.find((m) => m.id === moduleId);
-    const t = mod?.tasks.find((x) => x.id === taskId);
-    if (!t) return;
-    const { error } = await supabase.from("tasks").update({ done: !t.done }).eq("id", taskId);
-    if (error) throw error;
-    setModules((ms) => ms.map((mm) => mm.id === moduleId ? { ...mm, tasks: mm.tasks.map((tt) => tt.id === taskId ? { ...tt, done: !tt.done } : tt) } : mm));
-  }, [modules]);
+  const toggleTask = (moduleId: string, taskId: string) => {
+    if (!currentProjectId) return;
+    setData((d) => ({
+      ...d,
+      modules: {
+        ...d.modules,
+        [currentProjectId]: (d.modules[currentProjectId] ?? []).map((m) =>
+          m.id === moduleId ? { ...m, tasks: m.tasks.map((t) => t.id === taskId ? { ...t, done: !t.done } : t) } : m
+        ),
+      },
+    }));
+  };
 
-  const deleteTask = useCallback(async (moduleId: string, taskId: string) => {
-    const { error } = await supabase.from("tasks").delete().eq("id", taskId);
-    if (error) throw error;
-    setModules((ms) => ms.map((mm) => mm.id === moduleId ? { ...mm, tasks: mm.tasks.filter((t) => t.id !== taskId) } : mm));
-  }, []);
+  const deleteTask = (moduleId: string, taskId: string) => {
+    if (!currentProjectId) return;
+    setData((d) => ({
+      ...d,
+      modules: {
+        ...d.modules,
+        [currentProjectId]: (d.modules[currentProjectId] ?? []).map((m) =>
+          m.id === moduleId ? { ...m, tasks: m.tasks.filter((t) => t.id !== taskId) } : m
+        ),
+      },
+    }));
+  };
 
   // ---- Log ops ----
-  const addLog = useCallback(async (e: { module_id: string | null; type: string; progress: number | null; note: string }) => {
-    if (!user || !currentProjectId) return;
-    const { error } = await supabase.from("log_entries").insert({
-      project_id: currentProjectId, user_id: user.id, ...e,
-    });
-    if (error) throw error;
-    await loadProjectData(currentProjectId);
-  }, [user, currentProjectId, loadProjectData]);
+  const addLog = (e: { module_id: string | null; type: string; progress: number | null; note: string }) => {
+    if (!currentProjectId) return;
+    const mod = e.module_id ? modules.find((m) => m.id === e.module_id) : null;
+    const entry: LogEntry = {
+      id: uuid(), project_id: currentProjectId, user_id: user.id,
+      module_id: e.module_id, type: e.type, progress: e.progress, note: e.note,
+      created_at: now(),
+      modName: mod?.name ?? "—",
+      memberName: user.display_name ?? user.email ?? "—",
+    };
+    setData((d) => ({
+      ...d,
+      log: { ...d.log, [currentProjectId]: [entry, ...(d.log[currentProjectId] ?? [])] },
+    }));
+  };
 
-  const deleteLog = useCallback(async (id: string) => {
-    const { error } = await supabase.from("log_entries").delete().eq("id", id);
-    if (error) throw error;
-    setLog((l) => l.filter((e) => e.id !== id));
-  }, []);
+  const deleteLog = (id: string) => {
+    if (!currentProjectId) return;
+    setData((d) => ({
+      ...d,
+      log: { ...d.log, [currentProjectId]: (d.log[currentProjectId] ?? []).filter((e) => e.id !== id) },
+    }));
+  };
 
-  // ---- Risks & Issues ops ----
-  const addRisk: Ctx["addRisk"] = useCallback(async (r) => {
-    if (!user || !currentProjectId) return;
-    const { error } = await supabase.from("risks_issues").insert({
-      project_id: currentProjectId,
-      created_by: user.id,
-      kind: r.kind,
-      title: r.title,
-      description: r.description,
-      impact: r.impact,
-      likelihood: r.likelihood,
-      module_id: r.module_id,
-      owner_id: r.owner_id,
-    });
-    if (error) throw error;
-    await loadProjectData(currentProjectId);
-  }, [user, currentProjectId, loadProjectData]);
+  // ---- Risks ops ----
+  const addRisk = (r: { kind: RiskIssue["kind"]; title: string; description: string; impact: RiskIssue["impact"]; likelihood: RiskIssue["likelihood"]; module_id: string | null; owner_id: string | null }) => {
+    if (!currentProjectId) return;
+    const mod = r.module_id ? modules.find((m) => m.id === r.module_id) : null;
+    const owner = r.owner_id ? members.find((m) => m.user_id === r.owner_id) : null;
+    const risk: RiskIssue = {
+      id: uuid(), project_id: currentProjectId, created_by: user.id,
+      status: "open", updated_at: now(), created_at: now(),
+      ...r,
+      modName: mod?.name ?? "—",
+      ownerName: owner?.profile?.display_name ?? owner?.profile?.email ?? "—",
+      creatorName: user.display_name ?? user.email ?? "—",
+    };
+    setData((d) => ({
+      ...d,
+      risks: { ...d.risks, [currentProjectId]: [risk, ...(d.risks[currentProjectId] ?? [])] },
+    }));
+  };
 
-  const updateRisk: Ctx["updateRisk"] = useCallback(async (id, patch) => {
-    const { error } = await supabase.from("risks_issues").update(patch).eq("id", id);
-    if (error) throw error;
-    if (currentProjectId) await loadProjectData(currentProjectId);
-  }, [currentProjectId, loadProjectData]);
+  const updateRisk = (id: string, patch: Partial<Pick<RiskIssue, "kind" | "title" | "description" | "impact" | "likelihood" | "status" | "module_id" | "owner_id">>) => {
+    if (!currentProjectId) return;
+    setData((d) => ({
+      ...d,
+      risks: {
+        ...d.risks,
+        [currentProjectId]: (d.risks[currentProjectId] ?? []).map((r) => r.id === id ? { ...r, ...patch, updated_at: now() } : r),
+      },
+    }));
+  };
 
-  const deleteRisk = useCallback(async (id: string) => {
-    const { error } = await supabase.from("risks_issues").delete().eq("id", id);
-    if (error) throw error;
-    setRisks((rs) => rs.filter((r) => r.id !== id));
-  }, []);
+  const deleteRisk = (id: string) => {
+    if (!currentProjectId) return;
+    setData((d) => ({
+      ...d,
+      risks: { ...d.risks, [currentProjectId]: (d.risks[currentProjectId] ?? []).filter((r) => r.id !== id) },
+    }));
+  };
 
   const value: Ctx = {
-    loading, session, user, profile, isAdmin, signOut,
+    loading: false, user, profile, isAdmin, signOut,
     projects, currentProjectId, setCurrentProjectId, currentProject, isProjectOwner, canManageProject,
     members, modules, log, allProfiles, risks, refresh,
     createProject, renameProject, deleteProject,
@@ -433,6 +450,7 @@ export function TrackProvider({ children }: { children: ReactNode }) {
     addLog, deleteLog,
     addRisk, updateRisk, deleteRisk,
     canEditModule,
+    loginAs, allUsers,
   };
 
   return <TrackCtx.Provider value={value}>{children}</TrackCtx.Provider>;

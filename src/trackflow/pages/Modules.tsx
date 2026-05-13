@@ -51,19 +51,19 @@ function ModuleCard({ module: m, index, onAssign }: { module: Module; index: num
 
   const submitName = async () => {
     const v = nameDraft.trim();
-    if (v && v !== m.name) await updateModule(m.id, { name: v });
+    if (v && v !== m.name) updateModule(m.id, { name: v });
     setEditingName(false);
     setNameDraft(v || m.name);
   };
   const handleAddTask = async () => {
     const v = taskInput.trim();
     if (!v) return;
-    try { await addTask(m.id, v); setTaskInput(""); toast.success("Task added"); }
+    try { addTask(m.id, v); setTaskInput(""); toast.success("Task added"); }
     catch (e: any) { toast.error(e.message ?? "Failed"); }
   };
   const handleDeleteModule = async () => {
     if (!confirm(`Delete module "${m.name}"?`)) return;
-    try { await deleteModule(m.id); toast.success("Module deleted"); }
+    try { deleteModule(m.id); toast.success("Module deleted"); }
     catch (e: any) { toast.error(e.message ?? "Failed"); }
   };
 

@@ -8,7 +8,6 @@ import { ProgressBar } from "../components/ProgressBar";
 export function MyTasksPage() {
   const { modules, user, toggleTask, deleteTask, canEditModule } = useTrack();
 
-  // Only modules the user is assigned to
   const myModules = useMemo(
     () => modules.filter((m) => user && m.assignee_ids.includes(user.id)),
     [modules, user]
@@ -25,7 +24,9 @@ export function MyTasksPage() {
         <div className="bg-surface border border-dashed border-border rounded-xl p-12 text-center text-muted-foreground text-sm">
           <Lock className="w-8 h-8 mx-auto mb-3 opacity-30" />
           <div className="font-medium mb-1">No modules assigned to you</div>
-          <div className="text-xs text-muted-foreground-2">Ask an admin or project owner to assign you to a module.</div>
+          <div className="text-xs text-muted-foreground-2">
+            Ask an admin or project owner to assign you to a module, or switch user from the top bar.
+          </div>
         </div>
       </div>
     );
@@ -33,7 +34,6 @@ export function MyTasksPage() {
 
   return (
     <div className="space-y-6">
-      {/* Summary strip */}
       <div className="grid grid-cols-3 gap-3">
         <div className="bg-surface border border-border rounded-xl p-4 text-center">
           <div className="text-2xl font-semibold tracking-tight text-primary font-mono-tabular">{myModules.length}</div>
@@ -49,7 +49,6 @@ export function MyTasksPage() {
         </div>
       </div>
 
-      {/* Per-module task lists */}
       <div className="space-y-4">
         {myModules.map((m, i) => {
           const p = moduleProgress(m);
@@ -59,7 +58,6 @@ export function MyTasksPage() {
 
           return (
             <div key={m.id} className="bg-surface border border-border rounded-xl overflow-hidden">
-              {/* Module header */}
               <div className="px-5 pt-4 pb-3 border-b border-border">
                 <div className="flex items-start justify-between gap-3 mb-2">
                   <div className="flex items-center gap-2 min-w-0">
@@ -77,43 +75,28 @@ export function MyTasksPage() {
                 </div>
               </div>
 
-              {/* Task list */}
               <div className="px-5 py-3 space-y-1.5">
-                {m.tasks.length === 0 && (
-                  <div className="text-xs text-muted-foreground-2 py-2">No tasks in this module yet.</div>
-                )}
+                {m.tasks.length === 0 && <div className="text-xs text-muted-foreground-2 py-2">No tasks yet.</div>}
                 {m.tasks.map((t) => (
                   <div
                     key={t.id}
-                    className={`group flex items-center gap-2.5 px-3 py-2.5 rounded-lg border transition-colors
-                      ${t.done
-                        ? "bg-success/5 border-success/20 opacity-70"
-                        : "bg-surface-2 border-border hover:border-border-strong"}`}
+                    className={`group flex items-center gap-2.5 px-3 py-2.5 rounded-lg border transition-colors ${t.done ? "bg-success/5 border-success/20 opacity-70" : "bg-surface-2 border-border hover:border-border-strong"}`}
                   >
                     <button
                       disabled={!editable}
-                      onClick={async () => {
-                        try { await toggleTask(m.id, t.id); }
-                        catch (e: any) { toast.error(e.message ?? "Failed"); }
-                      }}
-                      className={`w-5 h-5 rounded border flex items-center justify-center shrink-0 transition-colors
-                        ${t.done
-                          ? "bg-success border-success text-white"
-                          : "border-border-strong hover:border-primary"}
-                        disabled:cursor-not-allowed`}
+                      onClick={() => { try { toggleTask(m.id, t.id); } catch (e: any) { toast.error(e.message ?? "Failed"); } }}
+                      className={`w-5 h-5 rounded border flex items-center justify-center shrink-0 transition-colors ${t.done ? "bg-success border-success text-white" : "border-border-strong hover:border-primary"} disabled:cursor-not-allowed`}
                     >
                       {t.done && <Check className="w-3 h-3" />}
                     </button>
-                    <span className={`text-[13px] flex-1 ${t.done ? "line-through text-muted-foreground-2" : ""}`}>
-                      {t.text}
-                    </span>
+                    <span className={`text-[13px] flex-1 ${t.done ? "line-through text-muted-foreground-2" : ""}`}>{t.text}</span>
                     {t.done && <span className="text-[10px] text-success shrink-0 font-medium">done</span>}
                     {editable && !t.done && (
                       <button
-                        onClick={async () => {
+                        onClick={() => {
                           if (!confirm("Delete this task?")) return;
-                          try { await deleteTask(m.id, t.id); toast.success("Task deleted"); }
-                          catch (e: any) { toast.error(e.message ?? "Failed"); }
+                          deleteTask(m.id, t.id);
+                          toast.success("Task deleted");
                         }}
                         className="w-5 h-5 rounded text-muted-foreground-2 opacity-0 group-hover:opacity-100 hover:text-danger transition-all flex items-center justify-center shrink-0"
                         title="Delete task"

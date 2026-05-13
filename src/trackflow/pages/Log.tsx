@@ -16,7 +16,7 @@ export function LogList() {
         ) : (
           log.map((e) => (
             <LogRow key={e.id} entry={e} canDelete={isAdmin || e.user_id === user?.id}
-              onDelete={async () => { try { await deleteLog(e.id); toast.success("Removed"); } catch (er: any) { toast.error(er.message ?? "Failed"); } }} />
+              onDelete={async () => { try { deleteLog(e.id); toast.success("Removed"); } catch (er: any) { toast.error(er.message ?? "Failed"); } }} />
           ))
         )}
       </div>

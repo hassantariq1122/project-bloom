@@ -32,25 +32,21 @@ export function CreateProjectModal({ open, onClose }: { open: boolean; onClose: 
   const [name, setName] = useState("");
   useEffect(() => { if (open) setName(""); }, [open]);
 
-  const save = async () => {
+  const save = () => {
     const v = name.trim();
     if (!v) { toast.error("Project name required"); return; }
-    try { await createProject(v); onClose(); toast.success(`Project "${v}" created`); }
-    catch (e: any) { toast.error(e.message ?? "Failed"); }
+    createProject(v);
+    onClose();
+    toast.success(`Project "${v}" created`);
   };
 
   return (
     <Overlay open={open} onClose={onClose} title="Create New Project">
       <div className="mb-4">
         <label className={labelCls}>Project Name</label>
-        <input
-          autoFocus
-          value={name}
-          onChange={(e) => setName(e.target.value)}
+        <input autoFocus value={name} onChange={(e) => setName(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && save()}
-          placeholder="e.g. Product Launch Q3…"
-          className={inputCls}
-        />
+          placeholder="e.g. Product Launch Q3…" className={inputCls} />
       </div>
       <Footer onClose={onClose} onSave={save} saveLabel="Create Project" />
     </Overlay>
@@ -67,11 +63,12 @@ export function AddModuleModal({ open, onClose }: { open: boolean; onClose: () =
 
   const toggle = (uid: string) => setAssignees((a) => a.includes(uid) ? a.filter((x) => x !== uid) : [...a, uid]);
 
-  const save = async () => {
+  const save = () => {
     const v = name.trim();
     if (!v) { toast.error("Module name required"); return; }
-    try { await addModule(v, status, assignees); onClose(); toast.success("Module added"); }
-    catch (e: any) { toast.error(e.message ?? "Failed"); }
+    addModule(v, status, assignees);
+    onClose();
+    toast.success("Module added");
   };
 
   return (
@@ -96,23 +93,21 @@ export function AddModuleModal({ open, onClose }: { open: boolean; onClose: () =
         </div>
         {members.length === 0 ? (
           <div className="text-[11px] text-muted-foreground-2 px-3 py-2 bg-surface-2 rounded-lg">
-            No project members yet — invite some from the Team page first.
+            No members yet — add some from the Team page first.
           </div>
         ) : (
           <div className="space-y-1 max-h-48 overflow-y-auto">
             {members.map((m) => {
-              const name = m.profile?.display_name || m.profile?.email || "?";
+              const n = m.profile?.display_name || m.profile?.email || "?";
               const isChecked = assignees.includes(m.user_id);
               return (
-                <label key={m.id} className={`flex items-center gap-2.5 px-3 py-2 rounded-lg border cursor-pointer transition-colors
-                  ${isChecked ? "bg-primary/8 border-primary/30" : "bg-surface-2 border-border hover:border-border-strong"}`}>
-                  <div className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors
-                    ${isChecked ? "bg-primary border-primary text-white" : "border-border-strong"}`}>
+                <label key={m.id} className={`flex items-center gap-2.5 px-3 py-2 rounded-lg border cursor-pointer transition-colors ${isChecked ? "bg-primary/8 border-primary/30" : "bg-surface-2 border-border hover:border-border-strong"}`}>
+                  <div className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors ${isChecked ? "bg-primary border-primary text-white" : "border-border-strong"}`}>
                     {isChecked && <Check className="w-2.5 h-2.5" />}
                   </div>
                   <input type="checkbox" checked={isChecked} onChange={() => toggle(m.user_id)} className="sr-only" />
-                  <Avatar name={name} size={20} />
-                  <span className="text-[12px]">{name}</span>
+                  <Avatar name={n} size={20} />
+                  <span className="text-[12px]">{n}</span>
                 </label>
               );
             })}
@@ -133,25 +128,27 @@ export function InviteMemberModal({ open, onClose }: { open: boolean; onClose: (
   const [email, setEmail] = useState("");
   useEffect(() => { if (open) setEmail(""); }, [open]);
 
-  const save = async () => {
+  const save = () => {
     if (!email.trim()) { toast.error("Email required"); return; }
-    try { await addMemberByEmail(email); onClose(); toast.success("Member added"); }
-    catch (e: any) { toast.error(e.message ?? "Failed"); }
+    try {
+      addMemberByEmail(email);
+      onClose();
+      toast.success("Member added");
+    } catch (e: any) {
+      toast.error(e.message ?? "Failed");
+    }
   };
 
   return (
     <Overlay open={open} onClose={onClose} title="Add Team Member">
       <div className="mb-3.5">
         <label className={labelCls}>Member Email</label>
-        <input
-          autoFocus type="email" value={email}
+        <input autoFocus type="email" value={email}
           onChange={(e) => setEmail(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && save()}
-          placeholder="user@example.com"
-          className={inputCls}
-        />
+          placeholder="user@example.com" className={inputCls} />
         <div className="text-[10px] text-muted-foreground-2 mt-1.5">
-          The user must have already signed up. After adding, assign them to modules from the Team page.
+          Enter any email address. The member will be created and you can assign them to modules from the Team page.
         </div>
       </div>
       <Footer onClose={onClose} onSave={save} saveLabel="Add Member" />
@@ -159,7 +156,7 @@ export function InviteMemberModal({ open, onClose }: { open: boolean; onClose: (
   );
 }
 
-// ─── Module Assignees (used from Modules page) ────────────────────────────────
+// ─── Module Assignees ────────────────────────────────────────────────────────
 export function ModuleAssigneesModal({ open, onClose, moduleId }: { open: boolean; onClose: () => void; moduleId: string | null }) {
   const { modules, members, setModuleAssignees } = useTrack();
   const m = modules.find((x) => x.id === moduleId);
@@ -169,9 +166,10 @@ export function ModuleAssigneesModal({ open, onClose, moduleId }: { open: boolea
 
   const toggle = (uid: string) => setPicked((a) => a.includes(uid) ? a.filter((x) => x !== uid) : [...a, uid]);
 
-  const save = async () => {
-    try { await setModuleAssignees(m.id, picked); onClose(); toast.success("Assignees updated"); }
-    catch (e: any) { toast.error(e.message ?? "Failed"); }
+  const save = () => {
+    setModuleAssignees(m.id, picked);
+    onClose();
+    toast.success("Assignees updated");
   };
 
   return (
@@ -180,15 +178,13 @@ export function ModuleAssigneesModal({ open, onClose, moduleId }: { open: boolea
         Only selected members can edit this module. Admins & owners always retain full access.
       </div>
       <div className="space-y-1 max-h-72 overflow-y-auto mb-4">
-        {members.length === 0 && <div className="text-[11px] text-muted-foreground-2">No project members yet.</div>}
+        {members.length === 0 && <div className="text-[11px] text-muted-foreground-2">No members yet.</div>}
         {members.map((mem) => {
           const name = mem.profile?.display_name || mem.profile?.email || "?";
           const isChecked = picked.includes(mem.user_id);
           return (
-            <label key={mem.id} className={`flex items-center gap-2.5 px-3 py-2 rounded-lg border cursor-pointer transition-colors
-              ${isChecked ? "bg-primary/8 border-primary/30" : "bg-surface-2 border-border hover:border-border-strong"}`}>
-              <div className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors
-                ${isChecked ? "bg-primary border-primary text-white" : "border-border-strong"}`}>
+            <label key={mem.id} className={`flex items-center gap-2.5 px-3 py-2 rounded-lg border cursor-pointer transition-colors ${isChecked ? "bg-primary/8 border-primary/30" : "bg-surface-2 border-border hover:border-border-strong"}`}>
+              <div className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors ${isChecked ? "bg-primary border-primary text-white" : "border-border-strong"}`}>
                 {isChecked && <Check className="w-2.5 h-2.5" />}
               </div>
               <input type="checkbox" checked={isChecked} onChange={() => toggle(mem.user_id)} className="sr-only" />
@@ -206,7 +202,6 @@ export function ModuleAssigneesModal({ open, onClose, moduleId }: { open: boolea
   );
 }
 
-// ─── Footer ───────────────────────────────────────────────────────────────────
 function Footer({ onClose, onSave, saveLabel }: { onClose: () => void; onSave: () => void; saveLabel: string }) {
   return (
     <div className="flex justify-end gap-2 mt-5">

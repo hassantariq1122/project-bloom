@@ -94,8 +94,8 @@ export function RisksPage() {
         members={members}
         onSave={async (data) => {
           try {
-            if (editing) await updateRisk(editing.id, data);
-            else await addRisk(data as Parameters<typeof addRisk>[0]);
+            if (editing) updateRisk(editing.id, data);
+            else addRisk(data as Parameters<typeof addRisk>[0]);
             toast.success(editing ? "Updated" : "Added");
             setOpen(false);
           } catch (e: any) { toast.error(e.message ?? "Failed"); }
