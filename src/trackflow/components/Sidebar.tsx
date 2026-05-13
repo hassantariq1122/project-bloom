@@ -29,7 +29,7 @@ export function Sidebar({ active, onNavigate, onCreateProject }: Props) {
     e.stopPropagation();
     if (!confirm(`Delete project "${name}"? This will permanently remove all modules, tasks, and logs.`)) return;
     try {
-      await deleteProject(id);
+      deleteProject(id);
       toast.success("Project deleted");
     } catch (err: any) {
       toast.error(err.message ?? "Failed to delete project");

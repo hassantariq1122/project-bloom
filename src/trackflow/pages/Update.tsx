@@ -27,7 +27,7 @@ export function UpdatePage() {
     const text = quickTask.trim();
     if (!text) { toast.error("Type a task name"); return; }
     if (!mod) { toast.error("Select a module first"); return; }
-    try { await addTask(mod.id, text, true); setQuickTask(""); toast.success(`"${text}" added`); }
+    try { addTask(mod.id, text, true); setQuickTask(""); toast.success(`"${text}" added`); }
     catch (e: any) { toast.error(e.message ?? "Failed"); }
   };
 
@@ -35,17 +35,17 @@ export function UpdatePage() {
     if (!mod) { toast.error("Select a module"); return; }
     let prog = moduleProgress(mod);
     if (type === "progress") {
-      await updateModule(mod.id, { manual_progress: progress });
+      updateModule(mod.id, { manual_progress: progress });
       prog = progress;
     }
     let status = mod.status;
     if (statusChange) status = statusChange;
     else if (prog === 100) status = "complete";
     else if (prog > 0 && mod.status === "not-started") status = "in-progress";
-    if (status !== mod.status) await updateModule(mod.id, { status });
+    if (status !== mod.status) updateModule(mod.id, { status });
 
     try {
-      await addLog({ module_id: mod.id, type, progress: prog, note: note.trim() });
+      addLog({ module_id: mod.id, type, progress: prog, note: note.trim() });
       toast.success(`Update logged for ${mod.name}`);
       setNote(""); setStatusChange("");
     } catch (e: any) { toast.error(e.message ?? "Failed"); }
