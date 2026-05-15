@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { Check, Lock, Plus, Trash2, Users as UsersIcon, X } from "lucide-react";
+import { CalendarClock, Check, Lock, Plus, Trash2, Users as UsersIcon, X } from "lucide-react";
 import { toast } from "sonner";
 import { Avatar } from "../components/Avatar";
 import { StatusPill } from "../components/StatusPill";
 import { ModuleAssigneesModal } from "../components/Modals";
 import { moduleColor, moduleProgress, progressColor, useTrack } from "../store";
 import type { Module } from "../types";
+import { getDueStatus, getDaysLabel } from "../types";
 
 interface Props { onAddModule: () => void }
 
@@ -38,7 +39,7 @@ export function ModulesPage({ onAddModule }: Props) {
 }
 
 function ModuleCard({ module: m, index, onAssign }: { module: Module; index: number; onAssign: () => void }) {
-  const { toggleTask, deleteTask, addTask, deleteModule, cycleStatus, updateModule, canEditModule, canManageProject, members } = useTrack();
+  const { toggleTask, deleteTask, addTask, deleteModule, cycleStatus, updateModule, setModuleDueDate, canEditModule, canManageProject, members } = useTrack();
   const [taskInput, setTaskInput] = useState("");
   const [editingName, setEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState(m.name);
@@ -48,6 +49,9 @@ function ModuleCard({ module: m, index, onAssign }: { module: Module; index: num
   const col = moduleColor(index);
   const done = m.tasks.filter((t) => t.done).length;
   const totalTasks = m.tasks.length;
+  const dueStatus = getDueStatus(m.due_date, m.status);
+  const daysLabel = getDaysLabel(m.due_date, m.status);
+  const [editingDue, setEditingDue] = useState(false);
 
   const submitName = async () => {
     const v = nameDraft.trim();
@@ -105,12 +109,61 @@ function ModuleCard({ module: m, index, onAssign }: { module: Module; index: num
             })}
             <span>·</span>
             <span className="font-mono-tabular text-[10px]">{done}/{totalTasks} tasks done</span>
+            {daysLabel && (
+              <span className={`inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded font-semibold
+                ${dueStatus === "overdue" ? "bg-danger/15 text-danger" :
+                  dueStatus === "due-soon" ? "bg-warning/15 text-warning" :
+                  "bg-success/10 text-success"}`}>
+                <CalendarClock className="w-2.5 h-2.5" />
+                {daysLabel}
+              </span>
+            )}
           </div>
         </div>
         <div className="flex items-center gap-2.5 shrink-0">
           <div className="text-2xl font-semibold tracking-tight font-mono-tabular" style={{ color: progressColor(p) }}>{p}%</div>
           {canManageProject && (
             <>
+              <div className="relative">
+                <button
+                  onClick={() => setEditingDue(v => !v)}
+                  className={`w-7 h-7 rounded-md border transition-colors flex items-center justify-center
+                    ${dueStatus === "overdue" ? "border-danger/40 bg-danger/10 text-danger" :
+                      dueStatus === "due-soon" ? "border-warning/40 bg-warning/10 text-warning" :
+                      m.due_date ? "border-success/40 bg-success/10 text-success" :
+                      "border-border text-muted-foreground-2 hover:bg-surface-3 hover:text-foreground"}`}
+                  title={m.due_date ? `Due: ${m.due_date}` : "Set due date"}
+                >
+                  <CalendarClock className="w-3.5 h-3.5" />
+                </button>
+                {editingDue && (
+                  <div className="absolute right-0 top-9 z-50 bg-surface border border-border-strong rounded-xl shadow-lg p-3 w-64">
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground-2 mb-2">Set Due Date</div>
+                    <input
+                      type="date"
+                      defaultValue={m.due_date ?? ""}
+                      className="w-full bg-surface-2 border border-border-strong rounded-lg text-[12px] px-2 py-1.5 outline-none focus:border-primary mb-2"
+                      onChange={(e) => {
+                        setModuleDueDate(m.id, e.target.value || null);
+                      }}
+                    />
+                    {m.due_date && (
+                      <button
+                        onClick={() => { setModuleDueDate(m.id, null); setEditingDue(false); }}
+                        className="w-full text-[11px] py-1 rounded-lg bg-danger/10 text-danger hover:bg-danger/20 transition-colors"
+                      >
+                        Clear due date
+                      </button>
+                    )}
+                    <button
+                      onClick={() => setEditingDue(false)}
+                      className="w-full mt-1.5 text-[11px] py-1 rounded-lg bg-surface-2 border border-border text-muted-foreground hover:bg-surface-3 transition-colors"
+                    >
+                      Done
+                    </button>
+                  </div>
+                )}
+              </div>
               <button onClick={onAssign} className="w-7 h-7 rounded-md border border-border text-muted-foreground-2 hover:bg-surface-3 hover:text-foreground transition-colors flex items-center justify-center" title="Manage assignees">
                 <UsersIcon className="w-3.5 h-3.5" />
               </button>

@@ -1,7 +1,8 @@
 import { useMemo } from "react";
-import { Check, Lock, Play, Square, X } from "lucide-react";
+import { CalendarClock, Check, Lock, Play, Square, X } from "lucide-react";
 import { toast } from "sonner";
 import { formatDuration, moduleColor, moduleProgress, progressColor, useTrack } from "../store";
+import { getDueStatus, getDaysLabel } from "../types";
 import { StatusPill } from "../components/StatusPill";
 import { ProgressBar } from "../components/ProgressBar";
 

@@ -1,8 +1,9 @@
-import { Lock } from "lucide-react";
+import { AlertTriangle, CalendarClock, Lock } from "lucide-react";
 import { Avatar } from "../components/Avatar";
 import { ProgressBar } from "../components/ProgressBar";
 import { StatusPill } from "../components/StatusPill";
 import { moduleColor, moduleProgress, progressColor, todayLabel, useTrack } from "../store";
+import { getDueStatus, getDaysLabel } from "../types";
 import type { PageKey } from "../components/Sidebar";
 
 export function DashboardPage({ onNavigate }: { onNavigate: (p: PageKey) => void }) {
@@ -13,7 +14,10 @@ export function DashboardPage({ onNavigate }: { onNavigate: (p: PageKey) => void
   const totalT = modules.reduce((s, m) => s + m.tasks.length, 0);
   const doneT = modules.reduce((s, m) => s + m.tasks.filter((t) => t.done).length, 0);
 
-  const kpis = [
+  const overdueModules = modules.filter(m => getDueStatus(m.due_date, m.status) === "overdue");
+  const dueSoonModules = modules.filter(m => getDueStatus(m.due_date, m.status) === "due-soon");
+
+    const kpis = [
     { label: "Overall Progress", value: `${avg}%`, sub: `across ${total} modules`, color: "hsl(var(--primary))" },
     { label: "Tasks Done", value: `${doneT}`, sub: `of ${totalT} total tasks`, color: "hsl(var(--success))" },
     { label: "Modules Complete", value: `${complete}`, sub: `of ${total} modules`, color: "hsl(var(--warning))" },
@@ -32,6 +36,38 @@ export function DashboardPage({ onNavigate }: { onNavigate: (p: PageKey) => void
           </div>
         ))}
       </div>
+
+      {/* Overdue / Due Soon Alert Banner */}
+      {(overdueModules.length > 0 || dueSoonModules.length > 0) && (
+        <div className="space-y-2">
+          {overdueModules.length > 0 && (
+            <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-danger/10 border border-danger/30">
+              <AlertTriangle className="w-4 h-4 text-danger shrink-0" />
+              <div className="flex-1 min-w-0">
+                <div className="text-[12px] font-semibold text-danger">
+                  {overdueModules.length} module{overdueModules.length !== 1 ? "s are" : " is"} overdue
+                </div>
+                <div className="text-[11px] text-danger/70 truncate">
+                  {overdueModules.map(m => m.name).join(", ")}
+                </div>
+              </div>
+            </div>
+          )}
+          {dueSoonModules.length > 0 && (
+            <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-warning/10 border border-warning/30">
+              <CalendarClock className="w-4 h-4 text-warning shrink-0" />
+              <div className="flex-1 min-w-0">
+                <div className="text-[12px] font-semibold text-warning">
+                  {dueSoonModules.length} module{dueSoonModules.length !== 1 ? "s are" : " is"} due within 3 days
+                </div>
+                <div className="text-[11px] text-warning/70 truncate">
+                  {dueSoonModules.map(m => m.name).join(", ")}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="bg-surface border border-border rounded-xl p-5">
         <div className="flex items-center justify-between mb-3.5">
@@ -77,6 +113,18 @@ export function DashboardPage({ onNavigate }: { onNavigate: (p: PageKey) => void
                     <StatusPill status={m.status} size="sm" />
                     <span>·</span>
                     <span>{m.assignee_ids.length} assignee{m.assignee_ids.length !== 1 ? "s" : ""}</span>
+                    {getDaysLabel(m.due_date, m.status) && (() => {
+                      const ds = getDueStatus(m.due_date, m.status);
+                      return (
+                        <span className={`inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded font-semibold
+                          ${ds === "overdue" ? "bg-danger/15 text-danger" :
+                            ds === "due-soon" ? "bg-warning/15 text-warning" :
+                            "bg-success/10 text-success"}`}>
+                          <CalendarClock className="w-2.5 h-2.5" />
+                          {getDaysLabel(m.due_date, m.status)}
+                        </span>
+                      );
+                    })()}
                   </div>
                 </div>
                 <div className="text-2xl font-semibold tracking-tight font-mono-tabular shrink-0" style={{ color: progressColor(p) }}>{p}%</div>

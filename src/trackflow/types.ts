@@ -19,6 +19,7 @@ export interface Module {
   created_at: string;
   tasks: Task[];
   assignee_ids: string[];
+  due_date: string | null; // YYYY-MM-DD
 }
 
 export interface Project {
@@ -102,4 +103,29 @@ export interface ActiveTimer {
   module_id: string;
   task_id: string | null;
   start_time: string;
+}
+
+// ─── Due Date helpers ─────────────────────────────────────────────────────────
+export type DueStatus = "overdue" | "due-soon" | "on-track" | "none";
+
+export function getDueStatus(due_date: string | null, status: Status): DueStatus {
+  if (!due_date || status === "complete") return "none";
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const due = new Date(due_date); due.setHours(0, 0, 0, 0);
+  const diffDays = Math.ceil((due.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+  if (diffDays < 0) return "overdue";
+  if (diffDays <= 3) return "due-soon";
+  return "on-track";
+}
+
+export function getDaysLabel(due_date: string | null, status: Status): string {
+  if (!due_date || status === "complete") return "";
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const due = new Date(due_date); due.setHours(0, 0, 0, 0);
+  const diffDays = Math.ceil((due.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+  if (diffDays === 0) return "Due today";
+  if (diffDays === 1) return "Due tomorrow";
+  if (diffDays === -1) return "1 day overdue";
+  if (diffDays < 0) return `${Math.abs(diffDays)} days overdue`;
+  return `${diffDays} days left`;
 }
