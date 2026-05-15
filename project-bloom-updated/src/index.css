@@ -1,0 +1,80 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 225 19% 8%;
+    --foreground: 225 30% 96%;
+
+    --surface: 226 22% 12%;
+    --surface-2: 227 24% 16%;
+    --surface-3: 229 24% 19%;
+
+    --card: 226 22% 12%;
+    --card-foreground: 225 30% 96%;
+
+    --popover: 226 22% 12%;
+    --popover-foreground: 225 30% 96%;
+
+    --primary: 224 100% 65%;
+    --primary-foreground: 0 0% 100%;
+    --primary-2: 226 73% 55%;
+
+    --secondary: 227 24% 16%;
+    --secondary-foreground: 225 30% 96%;
+
+    --muted: 227 24% 16%;
+    --muted-foreground: 226 16% 60%;
+    --muted-foreground-2: 228 15% 40%;
+
+    --accent: 227 24% 16%;
+    --accent-foreground: 225 30% 96%;
+
+    --success: 156 70% 47%;
+    --warning: 36 91% 55%;
+    --danger: 352 89% 62%;
+    --teal: 172 66% 50%;
+    --purple: 255 92% 76%;
+
+    --destructive: 352 89% 62%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 230 20% 22%;
+    --border-strong: 230 20% 28%;
+    --input: 229 24% 19%;
+    --ring: 224 100% 65%;
+
+    --radius: 0.75rem;
+    --radius-sm: 0.5rem;
+
+    --gradient-progress: linear-gradient(90deg, hsl(var(--primary)), hsl(var(--teal)));
+
+    --sidebar-background: 226 22% 12%;
+    --sidebar-foreground: 226 16% 60%;
+    --sidebar-primary: 224 100% 65%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 227 24% 16%;
+    --sidebar-accent-foreground: 225 30% 96%;
+    --sidebar-border: 230 20% 22%;
+    --sidebar-ring: 224 100% 65%;
+  }
+}
+
+@layer base {
+  * { @apply border-border; }
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-family: 'DM Sans', ui-sans-serif, system-ui, sans-serif;
+  }
+}
+
+@layer utilities {
+  .font-mono-tabular {
+    font-family: 'DM Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+  .scrollbar-thin::-webkit-scrollbar { width: 4px; height: 4px; }
+  .scrollbar-thin::-webkit-scrollbar-track { background: transparent; }
+  .scrollbar-thin::-webkit-scrollbar-thumb { background: hsl(var(--surface-3)); border-radius: 4px; }
+}

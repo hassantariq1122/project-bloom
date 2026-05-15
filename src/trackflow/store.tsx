@@ -43,7 +43,7 @@ export function formatDuration(seconds: number): string {
 function uid() { return crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2)+Date.now().toString(36); }
 function now() { return new Date().toISOString(); }
 
-const LS_KEY = "trackflow_v2";
+const LS_KEY = "trackflow_v3";
 const OWNER: Profile = { id: "user-1", email: "owner@trackflow.app", display_name: "You (Owner)" };
 const P1 = "proj-1", M1 = "mod-1", M2 = "mod-2";
 
@@ -72,14 +72,14 @@ function seed(): AppData {
       { id: "m3", project_id: P1, user_id: bob.id, role: "member", profile: bob },
     ]},
     modules: { [P1]: [
-      { id: M1, project_id: P1, name: "Backend API", status: "in-progress", manual_progress: null, position: 0, created_at: now(), assignee_ids: [OWNER.id, "user-2"],
+      { id: M1, project_id: P1, name: "Backend API", status: "in-progress", manual_progress: null, position: 0, created_at: now(), assignee_ids: [OWNER.id, "user-2"], due_date: new Date(Date.now() + 5*86400000).toISOString().split("T")[0],
         tasks: [
           { id: "t1", module_id: M1, text: "Set up REST endpoints", done: true, position: 0, created_at: now() },
           { id: "t2", module_id: M1, text: "Auth middleware", done: true, position: 1, created_at: now() },
           { id: "t3", module_id: M1, text: "Database schema", done: false, position: 2, created_at: now() },
           { id: "t4", module_id: M1, text: "Write API docs", done: false, position: 3, created_at: now() },
         ]},
-      { id: M2, project_id: P1, name: "Frontend UI", status: "in-progress", manual_progress: null, position: 1, created_at: now(), assignee_ids: ["user-3"],
+      { id: M2, project_id: P1, name: "Frontend UI", status: "in-progress", manual_progress: null, position: 1, created_at: now(), assignee_ids: ["user-3"], due_date: new Date(Date.now() - 2*86400000).toISOString().split("T")[0],
         tasks: [
           { id: "t5", module_id: M2, text: "Component library", done: true, position: 0, created_at: now() },
           { id: "t6", module_id: M2, text: "Dashboard page", done: false, position: 1, created_at: now() },
@@ -101,6 +101,15 @@ function load(): AppData {
       // Migrate old data that doesn't have timeEntries
       if (!parsed.timeEntries) parsed.timeEntries = {};
       if (parsed.activeTimer === undefined) parsed.activeTimer = null;
+      // Migrate: add due_date to any modules that don't have it
+      if (parsed.modules) {
+        Object.keys(parsed.modules).forEach(pid => {
+          parsed.modules[pid] = (parsed.modules[pid] ?? []).map((m: any) => ({
+            due_date: null,
+            ...m,
+          }));
+        });
+      }
       return parsed;
     }
   } catch {}
@@ -116,9 +125,10 @@ interface Ctx {
   refresh: () => void;
   createProject: (name: string) => void; renameProject: (id: string, name: string) => void; deleteProject: (id: string) => void;
   addMemberByEmail: (email: string) => void; removeMember: (memberId: string) => void;
-  addModule: (name: string, status: Status, assigneeIds: string[]) => void;
-  updateModule: (id: string, patch: { name?: string; status?: Status; manual_progress?: number|null }) => void;
+  addModule: (name: string, status: Status, assigneeIds: string[], dueDate?: string | null) => void;
+  updateModule: (id: string, patch: { name?: string; status?: Status; manual_progress?: number|null; due_date?: string|null }) => void;
   setModuleAssignees: (id: string, userIds: string[]) => void;
+  setModuleDueDate: (id: string, dueDate: string | null) => void;
   deleteModule: (id: string) => void; cycleStatus: (id: string) => void;
   addTask: (moduleId: string, text: string, done?: boolean) => void;
   toggleTask: (moduleId: string, taskId: string) => void; deleteTask: (moduleId: string, taskId: string) => void;
@@ -165,9 +175,20 @@ export function TrackProvider({ children }: { children: ReactNode }) {
       const pendingTasks = myModules.reduce((s, m) => s + m.tasks.filter(t => !t.done).length, 0);
       if (pendingTasks === 0) return;
 
+      // Count overdue modules for current user
+      const today = new Date(); today.setHours(0,0,0,0);
+      const overdueModules = myModules.filter(m => {
+        if (!m.due_date || m.status === "complete") return false;
+        const due = new Date(m.due_date); due.setHours(0,0,0,0);
+        return due < today;
+      });
+
       if (Notification.permission === "granted") {
+        const overdueText = overdueModules.length > 0
+          ? ` ⚠️ ${overdueModules.length} module${overdueModules.length !== 1 ? "s are" : " is"} overdue!`
+          : "";
         const n = new Notification("TrackFlow Reminder", {
-          body: `You have ${pendingTasks} pending task${pendingTasks !== 1 ? "s" : ""}. Don't forget to start your time tracker!`,
+          body: `You have ${pendingTasks} pending task${pendingTasks !== 1 ? "s" : ""}. Don't forget to start your time tracker!${overdueText}`,
           icon: "/favicon.ico",
           tag: "trackflow-reminder",
           requireInteraction: false,
@@ -242,9 +263,9 @@ export function TrackProvider({ children }: { children: ReactNode }) {
     setData2(d => ({ ...d, members: { ...d.members, [currentProjectId]: (d.members[currentProjectId] ?? []).filter(m => m.id !== memberId) } }));
   };
 
-  const addModule = (name: string, status: Status, assigneeIds: string[]) => {
+  const addModule = (name: string, status: Status, assigneeIds: string[], dueDate: string | null = null) => {
     if (!currentProjectId) return;
-    const mod: Module = { id: uid(), project_id: currentProjectId, name, status, manual_progress: null, position: modules.length, created_at: now(), tasks: [], assignee_ids: assigneeIds };
+    const mod: Module = { id: uid(), project_id: currentProjectId, name, status, manual_progress: null, position: modules.length, created_at: now(), tasks: [], assignee_ids: assigneeIds, due_date: dueDate };
     setData2(d => ({ ...d, modules: { ...d.modules, [currentProjectId]: [...(d.modules[currentProjectId] ?? []), mod] } }));
   };
 
@@ -256,6 +277,11 @@ export function TrackProvider({ children }: { children: ReactNode }) {
   const setModuleAssignees = (id: string, userIds: string[]) => {
     if (!currentProjectId) return;
     setData2(d => ({ ...d, modules: { ...d.modules, [currentProjectId]: (d.modules[currentProjectId] ?? []).map(m => m.id === id ? { ...m, assignee_ids: userIds } : m) } }));
+  };
+
+  const setModuleDueDate = (id: string, dueDate: string | null) => {
+    if (!currentProjectId) return;
+    setData2(d => ({ ...d, modules: { ...d.modules, [currentProjectId]: (d.modules[currentProjectId] ?? []).map(m => m.id === id ? { ...m, due_date: dueDate } : m) } }));
   };
 
   const deleteModule = (id: string) => {
@@ -424,7 +450,7 @@ export function TrackProvider({ children }: { children: ReactNode }) {
     members, modules, log, allProfiles, risks, refresh,
     createProject, renameProject, deleteProject,
     addMemberByEmail, removeMember,
-    addModule, updateModule, setModuleAssignees, deleteModule, cycleStatus,
+    addModule, updateModule, setModuleAssignees, setModuleDueDate, deleteModule, cycleStatus,
     addTask, toggleTask, deleteTask,
     addLog, deleteLog, addRisk, updateRisk, deleteRisk,
     canEditModule, loginAs, allUsers,

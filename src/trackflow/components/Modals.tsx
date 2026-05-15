@@ -63,14 +63,15 @@ export function AddModuleModal({ open, onClose }: { open: boolean; onClose: () =
   const [name, setName] = useState("");
   const [status, setStatus] = useState<Status>("not-started");
   const [assignees, setAssignees] = useState<string[]>([]);
-  useEffect(() => { if (open) { setName(""); setStatus("not-started"); setAssignees([]); } }, [open]);
+  const [dueDate, setDueDate] = useState("");
+  useEffect(() => { if (open) { setName(""); setStatus("not-started"); setAssignees([]); setDueDate(""); } }, [open]);
 
   const toggle = (uid: string) => setAssignees((a) => a.includes(uid) ? a.filter((x) => x !== uid) : [...a, uid]);
 
   const save = async () => {
     const v = name.trim();
     if (!v) { toast.error("Module name required"); return; }
-    try { await addModule(v, status, assignees); onClose(); toast.success("Module added"); }
+    try { await addModule(v, status, assignees, dueDate || null); onClose(); toast.success("Module added"); }
     catch (e: any) { toast.error(e.message ?? "Failed"); }
   };
 
@@ -88,6 +89,16 @@ export function AddModuleModal({ open, onClose }: { open: boolean; onClose: () =
           <option value="at-risk">At risk</option>
           <option value="complete">Complete</option>
         </select>
+      </div>
+      <div className="mb-3.5">
+        <label className={labelCls}>Due Date <span className="font-normal text-muted-foreground-2">(optional)</span></label>
+        <input
+          type="date"
+          value={dueDate}
+          onChange={(e) => setDueDate(e.target.value)}
+          min={new Date().toISOString().split("T")[0]}
+          className={inputCls + " cursor-pointer"}
+        />
       </div>
       <div className="mb-3.5">
         <label className={labelCls}>Assign Members</label>
